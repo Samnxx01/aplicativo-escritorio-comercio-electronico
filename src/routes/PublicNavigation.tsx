@@ -1,56 +1,35 @@
 ﻿import { useEffect, useState } from "react";
 import { request } from "../infrastructure/tauri/ipc";
+import { ConnectionPanel } from "../modules/governance/ConnectionPanel";
 
-type Link = { name: string; path: string };
-const errors: Record<string, string> = {
-  CONFIG: "Configura MABS_API_BASE_URL con la dirección de la API.",
-  NETWORK: "No se pudo conectar con el servidor. Comprueba que la API esté disponible.",
-  HTTP: "El servidor rechazó la consulta del catálogo público.",
-  CATALOG: "El servidor devolvió un catálogo no válido.",
+const messages: Record<string, string> = {
+  CONFIG: "Revisa la dirección de la API en MABS_API_BASE_URL.",
+  NETWORK: "No se pudo contactar con la API. Comprueba tu conexión.",
+  HTTP: "El servidor rechazó la consulta del menú.",
+  CATALOG: "El catálogo recibido tiene un formato inesperado.",
+  NO_HOME: "El catálogo no contiene una página pública de inicio disponible.",
 };
 
 export function PublicNavigation() {
-  const [links, setLinks] = useState<Link[]>([]);
+  const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [message, setMessage] = useState("Consultando el catálogo…");
-  const [hash, setHash] = useState(location.hash);
-  useEffect(() => {
-    const update = () => setHash(location.hash);
-    window.addEventListener("hashchange", update);
-    return () => window.removeEventListener("hashchange", update);
-  }, []);
   useEffect(() => {
     let active = true;
-    setLinks([]);
-    setMessage("Consultando el catálogo…");
-    request("public_routes").then(data => {
-      if (!active) return;
-      if (!Array.isArray(data) || !data.every(row => typeof row?.name === "string" && typeof row.path === "string")) throw "CATALOG";
-      setLinks(data);
-      setMessage(data.length ? "" : "El catálogo no contiene rutas visibles en el menú público.");
-    }).catch(error => {
-      if (active) setMessage(errors[String(error)] ?? "Abre la versión actualizada de Server Desktop para consultar las rutas.");
-    });
-    return () => { active = false; };
+    const task = window.setTimeout(() => {
+      request("open_home").catch(reason => {
+        if (active) setError(messages[String(reason)] ?? "No se pudo abrir MABS en la ventana de escritorio.");
+      });
+    }, 0);
+    return () => { active = false; clearTimeout(task); };
   }, [attempt]);
-  const href = (link: Link) => "#/public/" + encodeURIComponent(link.path);
-  const selected = links.find(link => href(link) === hash);
-  return <section className="navigation">
-    <div>
-      <div className="routeHeading">
-        <h2>Rutas dinámicas</h2>
-        <button onClick={() => setAttempt(n => n + 1)}>Actualizar rutas</button>
-      </div>
-      <p role="status">{message || "Navegación pública"}</p>
-      <nav aria-label="Rutas públicas">
-        {links.map(link => <a key={link.path} href={href(link)} aria-current={link === selected ? "page" : undefined}>{link.name}</a>)}
-      </nav>
-      {selected && <article>
-        <strong>{selected.name}</strong> <code>{selected.path}</code>
-        <p>La vista de esta ruta aún no está integrada en el escritorio.</p>
-        <a href="#/">Volver al catálogo</a>
-      </article>}
-      <small>Las rutas privadas requieren una sesión autorizada.</small>
-    </div>
-  </section>;
+  return <main>
+    <div className="brand">MABS <span>Server Desktop</span></div>
+    {error ? <>
+      <section>
+        <div role="alert"><h1>No fue posible iniciar</h1><p>{error}</p></div>
+        <footer><button onClick={() => { setError(""); setAttempt(n => n + 1); }}>Reintentar</button></footer>
+      </section>
+      <ConnectionPanel />
+    </> : <div role="status"><progress aria-label="Cargando" /><p>Abriendo MABS…</p></div>}
+  </main>;
 }

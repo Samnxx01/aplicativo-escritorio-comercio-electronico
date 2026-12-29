@@ -12,6 +12,8 @@ export async function readStatus(repository: StatusRepository): Promise<DesktopS
   const { state, mode, establishment } = response as Partial<DesktopStatus>;
   if (
     (state !== "ready" && state !== "pending") ||
+    (state === "ready" && (mode === null || establishment === null)) ||
+    (state === "pending" && (mode !== null || establishment !== null)) ||
     (mode !== null && mode !== "CLOUD" && mode !== "HYBRID_LAN") ||
     (establishment !== null && (typeof establishment !== "string" || !establishment.trim()))
   ) {

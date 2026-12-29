@@ -23,3 +23,10 @@ pub struct Link {
     pub name: String,
     pub path: String,
 }
+
+#[derive(Serialize)]
+pub struct ConnectionStatus {
+    pub origin: String,
+    pub visible: usize,
+    pub elapsed_ms: u128,
+}

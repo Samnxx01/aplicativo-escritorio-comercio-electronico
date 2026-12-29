@@ -69,3 +69,77 @@ fn only_visible_public_links_are_returned() {
     assert_eq!(result.len(), 1);
     assert_eq!(result[0].path, "/a");
 }
+
+const FRONTEND: &str = "https://qa-azure.mabsbygabs.com";
+
+pub fn local_page(url: &reqwest::Url) -> bool {
+    let origin = url.origin().ascii_serialization();
+    origin == "http://tauri.localhost"
+        || origin == "tauri://localhost"
+        || (cfg!(debug_assertions) && origin == "http://localhost:1420")
+}
+
+pub fn allowed_page(url: &reqwest::Url) -> bool {
+    url.username().is_empty()
+        && url.password().is_none()
+        && (local_page(url) || url.origin().ascii_serialization() == FRONTEND)
+}
+
+pub async fn home_url(repo: impl RouteRepository) -> Result<reqwest::Url, &'static str> {
+    resolve_home(load(repo).await?)
+}
+
+fn resolve_home(links: Vec<Link>) -> Result<reqwest::Url, &'static str> {
+    let path = links
+        .iter()
+        .map(|link| link.path.as_str())
+        .filter(|path| {
+            path.strip_prefix("/public/render/").is_some_and(|s| {
+                !s.is_empty()
+                    && s.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+            })
+        })
+        .min_by_key(|path| *path != "/public/render/home")
+        .ok_or("NO_HOME")?;
+    reqwest::Url::parse(FRONTEND)
+        .and_then(|base| base.join(path))
+        .map_err(|_| "CONFIG")
+}
+
+#[test]
+fn prefer_home_and_reject_external_or_private_paths() {
+    let link = |path: &str| Link {
+        name: "MABS".into(),
+        path: path.into(),
+    };
+    assert_eq!(
+        resolve_home(vec![
+            link("/public/render/productos"),
+            link("/public/render/home")
+        ])
+        .unwrap()
+        .as_str(),
+        "https://qa-azure.mabsbygabs.com/public/render/home"
+    );
+    for path in [
+        "//otro.invalid",
+        "/admin/panel",
+        "/public/render/..",
+        "/public/render/%2f",
+        "/public/render/",
+    ] {
+        assert!(resolve_home(vec![link(path)]).is_err());
+    }
+}
+
+#[test]
+fn navigation_stays_on_the_qa_origin() {
+    let allowed = |s: &str| allowed_page(&reqwest::Url::parse(s).unwrap());
+    assert!(allowed(
+        "https://qa-azure.mabsbygabs.com/public/render/login"
+    ));
+    assert!(!allowed("https://qa-azure.mabsbygabs.com.other.invalid/"));
+    assert!(!allowed("http://qa-azure.mabsbygabs.com/"));
+    assert!(!allowed("https://qa-azure.mabsbygabs.com:8080/"));
+}

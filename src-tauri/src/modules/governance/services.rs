@@ -1,7 +1,18 @@
 use super::{
     interfaces::GovernanceRepository,
-    models::{DesktopStatus, GovernanceError},
+    models::{Assignment, DesktopStatus, GovernanceError, Mode},
 };
+
+use crate::infrastructure::http::ApiBase;
+
+fn destination(policy: &Assignment) -> Result<ApiBase, GovernanceError> {
+    match (policy.mode, policy.lan_base.as_deref()) {
+        (Mode::Cloud, None) => ApiBase::cloud(),
+        (Mode::HybridLan, Some(url)) => ApiBase::lan(url),
+        _ => Err("CONFIG"),
+    }
+    .map_err(|_| GovernanceError::InvalidDestination)
+}
 
 pub struct DesktopService(Box<dyn GovernanceRepository>);
 
@@ -23,6 +34,7 @@ impl DesktopService {
         {
             return Err(GovernanceError::InvalidScope);
         }
+        destination(&policy)?;
         Ok(DesktopStatus::Ready {
             mode: policy.mode,
             establishment: active.establishment,

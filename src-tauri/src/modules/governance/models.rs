@@ -17,6 +17,7 @@ pub struct Scope {
 pub struct Assignment {
     pub scope: Scope,
     pub mode: Mode,
+    pub lan_base: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -30,4 +31,5 @@ pub enum DesktopStatus {
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum GovernanceError {
     InvalidScope,
+    InvalidDestination,
 }

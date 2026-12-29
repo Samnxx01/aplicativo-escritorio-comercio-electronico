@@ -21,6 +21,8 @@ impl GovernanceRepository for Fixture {
             Assignment {
                 scope,
                 mode: self.2,
+                lan_base: matches!(self.2, Mode::HybridLan)
+                    .then(|| "https://192.168.1.8/api".into()),
             },
         )))
     }
@@ -59,4 +61,30 @@ fn reject_cross_tenant_and_cross_establishment() {
             Err(GovernanceError::InvalidScope)
         ));
     }
+}
+
+#[test]
+fn no_implicit_cloud_fallback_or_lan_override() {
+    let mut assignment = Assignment {
+        scope: Scope {
+            tenant: "t1".into(),
+            establishment: "s1".into(),
+        },
+        mode: Mode::HybridLan,
+        lan_base: None,
+    };
+    assert_eq!(
+        destination(&assignment),
+        Err(GovernanceError::InvalidDestination)
+    );
+    assignment.lan_base = Some("https://10.0.0.7/api".into());
+    assert_eq!(
+        destination(&assignment).unwrap().origin(),
+        "https://10.0.0.7"
+    );
+    assignment.mode = Mode::Cloud;
+    assert_eq!(
+        destination(&assignment),
+        Err(GovernanceError::InvalidDestination)
+    );
 }

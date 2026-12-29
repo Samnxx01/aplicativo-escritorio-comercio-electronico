@@ -21,6 +21,10 @@ src/routes/index.js:47-80 distingue callbacks y medios públicos del flujo gener
 
 ## Catálogo de navegación
 
-GET /api/seguridad/rutas/listarRutas/public está montado en registerSeguridadRoutes.js y declarado en src/routes/seguridad/rutas.read.js:44. El controlador src/controllers/rutas/rutasConsultaController.js:20-28 devuelve success, message, total y data. El servicio src/services/rutas/rutasListadoService.js:544-580 filtra el catálogo público. El comando public_routes solo entrega nombres y rutas del menú público según los indicadores de visibilidad. La selección muestra la ficha de la ruta. Las vistas empresariales necesitan adaptadores locales.
+GET /api/seguridad/rutas/listarRutas/public está montado en registerSeguridadRoutes.js y declarado en src/routes/seguridad/rutas.read.js:44. El controlador src/controllers/rutas/rutasConsultaController.js:20-28 devuelve success, message, total y data. El servicio src/services/rutas/rutasListadoService.js:544-580 filtra el catálogo público. El comando public_routes solo entrega nombres y rutas del menú público según los indicadores de visibilidad. Las rutas públicas /public/render/ con un slug se abren en la ventana principal de https://qa-azure.mabsbygabs.com. Requieren conexión y usan el frontend web publicado. El sitio remoto no recibe permisos IPC. Las vistas empresariales necesitan adaptadores locales.
 
 GET /api/seguridad/rutas/mi-sidebar requiere validarJWT en src/routes/seguridad/rutas.read.js:113. Queda pendiente hasta integrar autenticación. No sustituir el menú personal con el listado administrativo.
+
+## Inicio y acceso en QA
+
+El comando open_home solo acepta la ventana principal local y resuelve la página de inicio a partir del catálogo. La navegación web se limita al origen QA y al origen local de arranque. La interfaz publicada gestiona Ingresar, la sesión y el menú privado en esa misma ventana. No se extraen cookies ni JWT. Validar en QA el acceso por rol, expiración, revocación y cierre de sesión antes de habilitar operaciones empresariales.
