@@ -1,0 +1,73 @@
+﻿.business {display:grid;grid-template-columns:218px minmax(0,1fr);height:100dvh;font-size:14px;background:#f3f6f9}
+.business aside{background:#102d40;color:#fff;overflow:auto;padding:24px 12px;scrollbar-width:thin}
+.wordmark{font-weight:800;font-size:23px;margin:0 10px 18px;letter-spacing:.02em}
+.wordmark small{color:#8edcd0;font-size:13px;font-weight:500}
+.business nav h2{font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:#a3c4d5;margin:16px 12px 5px}
+.business nav button{display:block;width:100%;padding:7px 12px;background:transparent;color:#e2eef4;text-align:left}
+.business nav button:hover{background:#24495b}
+.business nav [aria-current]{color:#102d40;background:#88ead7;font-weight:650}
+.business nav [aria-current]:hover{background:#91f1dc}
+.business main{width:auto;margin:0;overflow:auto;padding:clamp(18px,3vw,44px)}
+.business h1{font-size:28px;margin:4px 0;letter-spacing:-.04em}
+.business p{margin:4px 0 12px}
+.business small{font-size:13px}
+.headline,.tools,.meta,.actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.business button{font-size:13px;font-weight:600;padding:9px 14px}
+.business .secondary{background:white;color:#145962;border:1px solid #c0d2d8}
+.business .secondary:hover{background:#edf5f6}
+.business .meta{font-size:13px;margin:20px 0 8px;color:#126956}
+.business time{color:#516876}
+.business .grid{padding:0;overflow:hidden;margin:10px 0}
+.business .tools,.grid footer{padding:14px 18px;color:#526977}
+.business input{width:min(100%,350px);font:inherit;padding:10px 12px;border:1px solid #b9cdd4;border-radius:8px}
+.business .scroll{overflow:auto;max-height:calc(100dvh - 350px);min-height:100px}
+.business table{width:100%;border-collapse:collapse;text-align:left;font-size:13px}
+.business th{background:#eaf0f4;position:sticky;top:0;white-space:nowrap}
+.business td,.business th{padding:11px 16px;border-bottom:1px solid #e0e8ec}
+.business td{max-width:310px;overflow-wrap:anywhere}
+.business tr{cursor:pointer}
+.business tbody tr:hover{background:#f0faf8}
+.business table button{background:none;color:#12665e;padding:0;text-align:left;border-radius:0}
+.business th button{color:#314d60}
+.business .empty{padding:16px}
+.business .detail{position:fixed;right:18px;bottom:10px;width:min(460px,76vw);max-height:80vh;overflow:auto;box-shadow:0 18px 80px #122f4840;border:1px solid #99b8c2}
+.detail dl{display:block}
+.detail dl div{padding:10px 0;border-top:1px solid #dbe4e9}
+.detail dd{overflow-wrap:anywhere}
+@media(max-width:900px){.business{grid-template-columns:184px minmax(0,1fr)}.business .scroll{max-height:45vh}.business nav button{font-size:12px}}
+.worksheet{border-top:1px solid #dbe4e9;padding-top:12px}
+.worksheet input{display:block;margin:6px 0}
+.business .actions{gap:6px}
+.business button:focus-visible,.business input:focus-visible{outline:3px solid #3787c3;outline-offset:2px}
+
+.operation-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:12px;margin:18px 0}
+.business .operation{display:grid;align-content:start;gap:6px;text-align:left;padding:16px;border:1px solid #d4e2ed;background:white;color:#123349;overflow-wrap:anywhere}
+.operation small{color:#126b69;font-weight:500}
+.business .operation:hover{background:#e2f6f2;border-color:#12827a}
+.operation strong{font-size:16px}
+.find-operation{width:min(100%,420px);padding:12px;border:1px solid #bed2df;border-radius:9px}
+
+.cloud-log{margin:20px 0;padding:12px 16px;font-size:13px;border:1px solid #cadbe4;background:white;border-radius:10px}
+.cloud-log summary{cursor:pointer;color:#145962;font-weight:600}
+.cloud-log pre{overflow:auto;line-height:1.7}
+
+.sale-print{display:none}
+@media print{
+  body:has(>.sale-print)>#root{display:none}
+  .sale-print{display:block;margin:0 auto;padding:3mm 0;color:#000;font:9pt/1.4 Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap}
+  .sale-print div{break-inside:avoid}
+  .sale-print div:nth-child(-n+3){text-align:center}
+  .sale-print div:first-child,.sale-print div:nth-last-child(3){font-size:11pt;font-weight:700}
+  .sale-print div:nth-child(n+7):nth-last-child(n+5){border-top:1px dashed;padding:1mm 0}
+}
+
+.kardex-print{display:none}
+@media print{
+  body:has(>.kardex-print)>#root{display:none}
+  .kardex-print{display:block;margin:12mm;color:#111;font:10pt/1.4 "Segoe UI",sans-serif}
+  .kardex-print table{width:100%;border-collapse:collapse;table-layout:fixed}
+  .kardex-print th,.kardex-print td{border-bottom:1px solid #aaa;text-align:left;padding:2mm;overflow-wrap:anywhere}
+  .kardex-print th:last-child,.kardex-print td:last-child{text-align:right;width:13%}
+  .kardex-print tr{break-inside:avoid}
+  .kardex-print thead{display:table-header-group}
+}

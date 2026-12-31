@@ -70,7 +70,7 @@ fn only_visible_public_links_are_returned() {
     assert_eq!(result[0].path, "/a");
 }
 
-const FRONTEND: &str = "https://qa-azure.mabsbygabs.com";
+pub(crate) const FRONTEND: &str = "https://qa-azure.mabsbygabs.com";
 
 pub fn local_page(url: &reqwest::Url) -> bool {
     let origin = url.origin().ascii_serialization();
@@ -86,7 +86,9 @@ pub fn allowed_page(url: &reqwest::Url) -> bool {
 }
 
 pub async fn home_url(repo: impl RouteRepository) -> Result<reqwest::Url, &'static str> {
-    resolve_home(load(repo).await?)
+    let url = resolve_home(visible(repo.public_catalog().await?)?)?;
+    repo.check_portal(&url).await?;
+    Ok(url)
 }
 
 fn resolve_home(links: Vec<Link>) -> Result<reqwest::Url, &'static str> {

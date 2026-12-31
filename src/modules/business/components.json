@@ -1,0 +1,86 @@
+{
+  "products": [
+    "GestionProductos",
+    "ProductosPrivado",
+    "ProductosAdmin",
+    "ProductosPrivate",
+    "ProductosPrivados",
+    "GestionProductosAdmin"
+  ],
+  "users": [
+    "GestionUsuarios",
+    "UsuariosTenant",
+    "PermisosGlobal",
+    "PermisosTenant",
+    "PermisosSubaccionesRol",
+    "Usuarios",
+    "Administracion",
+    "UsuariosGobernanza",
+    "UsuariosGobernanzaAdministracionTenant"
+  ],
+  "inventory": [
+    "Inventario",
+    "InventarioAjustesPage",
+    "InventarioAdmin",
+    "GestionInventario",
+    "KardexInventario",
+    "InventarioKardex",
+    "InventarioAjustesTab"
+  ],
+  "kardex": [
+    "Inventario",
+    "InventarioMovimientosPage",
+    "Kardex",
+    "InventarioAdmin",
+    "GestionInventario",
+    "KardexInventario",
+    "InventarioKardex",
+    "InventarioMovimientosTab"
+  ],
+  "warehouses": [
+    "InventarioBodegasPage",
+    "InventarioBodegasTab"
+  ],
+  "purchases": [
+    "InventarioOrdenComprasPage",
+    "NotasCompra",
+    "DevolucionesCompra",
+    "InventarioOrdenComprasTab"
+  ],
+  "sales": [
+    "DashboardVenta",
+    "PosElectronico",
+    "PosMostrador"
+  ],
+  "pos": [
+    "PosElectronico",
+    "PosMostrador"
+  ],
+  "cash": [
+    "ParametrizacionCajas",
+    "PosMostrador"
+  ],
+  "clients": [
+    "TercerosCrudModalPage",
+    "Terceros",
+    "GestionTerceros",
+    "TercerosCrudModal"
+  ],
+  "suppliers": [
+    "Proveedores"
+  ],
+  "accounting": [
+    "ParametrizacionContable"
+  ],
+  "dian": [
+    "DianConsulta",
+    "ConfiguracionDian"
+  ],
+  "reports": [
+    "Inventario",
+    "InventarioAdmin",
+    "GestionInventario",
+    "KardexInventario",
+    "InventarioKardex"
+  ]
+}

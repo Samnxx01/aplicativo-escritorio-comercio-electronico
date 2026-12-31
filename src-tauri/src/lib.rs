@@ -1,8 +1,5 @@
 mod infrastructure;
 mod modules;
-use modules::governance::{
-    controllers::desktop_status, repository::PendingGovernance, services::DesktopService,
-};
 use modules::navigation::controllers::{connection_status, open_home, public_routes};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -15,14 +12,78 @@ pub fn run() {
                 .windows
                 .first()
                 .ok_or("Falta la configuración de ventana")?;
-            tauri::WebviewWindowBuilder::from_config(app, config)?
-                .on_navigation(modules::navigation::services::allowed_page)
-                .build()?;
+            let item = tauri::menu::MenuItem::with_id(
+                app,
+                "business",
+                "Módulos CLOUD",
+                true,
+                Some("Ctrl+Shift+L"),
+            )?;
+            let test = tauri::menu::MenuItem::with_id(
+                app,
+                "thermal-test",
+                "Probar impresora",
+                true,
+                None::<&str>,
+            )?;
+            let menu = tauri::menu::Menu::with_items(app, &[&item, &test])?;
+            let handle = app.handle().clone();
+            let lifecycle = handle.clone();
+            let main = modules::printing::configure(
+                tauri::WebviewWindowBuilder::from_config(app, config)?
+                    .menu(menu)
+                    .on_menu_event(move |window, event| {
+                        if event.id().as_ref() == "thermal-test" {
+                            use tauri::Manager;
+                            let app = window.app_handle().clone();
+                            tauri::async_runtime::spawn(async move {
+                                if modules::printing::test_page(app).is_err() {
+                                    eprintln!("No se pudo abrir la prueba de impresora");
+                                }
+                            });
+                        } else if event.id().as_ref() == "business" {
+                            use tauri::Manager;
+                            let app = window.app_handle().clone();
+                            let item = item.clone();
+                            tauri::async_runtime::spawn(async move {
+                                modules::business::controllers::open(app, item).await;
+                            });
+                        }
+                    })
+                    .on_navigation(modules::navigation::services::allowed_page),
+                handle,
+            )
+            .build()?;
+            #[cfg(debug_assertions)]
+            if std::env::args().any(|arg| arg == "--check-cloud") {
+                let app = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    modules::business::controllers::check_cloud(&app).await;
+                    app.exit(0);
+                });
+            }
+            main.on_window_event(move |event| {
+                if matches!(event, tauri::WindowEvent::Destroyed) {
+                    use tauri::Manager;
+                    for (label, child) in lifecycle.webview_windows() {
+                        if label.starts_with("document-")
+                            || label == "thermal-test"
+                            || label == "business"
+                        {
+                            let _ = child.destroy();
+                        }
+                    }
+                }
+            });
             Ok(())
         })
-        .manage(DesktopService::new(Box::new(PendingGovernance)))
         .invoke_handler(tauri::generate_handler![
-            desktop_status,
+            modules::business::controllers::invoice_preview,
+            modules::business::controllers::sale_ticket,
+            modules::business::controllers::focus_portal,
+            modules::business::controllers::business_query,
+            modules::business::controllers::business_access,
+            modules::business::controllers::open_operation,
             public_routes,
             connection_status,
             open_home
