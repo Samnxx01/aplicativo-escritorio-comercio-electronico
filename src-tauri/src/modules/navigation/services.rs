@@ -1,13 +1,16 @@
+//! Reglas de navegación local y pública. El catálogo determina la página inicial.
 use super::{
     interfaces::RouteRepository,
     models::{Catalog, Link, Row},
 };
 use std::collections::HashSet;
 
+/// Lee el catálogo y devuelve enlaces válidos y ordenados.
 pub async fn load(repo: impl RouteRepository) -> Result<Vec<Link>, &'static str> {
     visible(repo.public_catalog().await?)
 }
 
+/// Descarta filas mal formadas, rutas inactivas o ambiguas y duplicados por ruta.
 fn visible(catalog: Catalog) -> Result<Vec<Link>, &'static str> {
     if !catalog.success {
         return Err("CATALOG");
@@ -70,8 +73,9 @@ fn only_visible_public_links_are_returned() {
     assert_eq!(result[0].path, "/a");
 }
 
-pub(crate) const FRONTEND: &str = "https://qa-azure.mabsbygabs.com";
+pub(crate) use crate::infrastructure::env::FRONTEND_URL as FRONTEND;
 
+/// Reconoce los orígenes usados para servir la interfaz local de Tauri.
 pub fn local_page(url: &reqwest::Url) -> bool {
     let origin = url.origin().ascii_serialization();
     origin == "http://tauri.localhost"
@@ -79,18 +83,21 @@ pub fn local_page(url: &reqwest::Url) -> bool {
         || (cfg!(debug_assertions) && origin == "http://localhost:1420")
 }
 
+/// Admite páginas locales o el origen exacto configurado para el portal.
 pub fn allowed_page(url: &reqwest::Url) -> bool {
     url.username().is_empty()
         && url.password().is_none()
         && (local_page(url) || url.origin().ascii_serialization() == FRONTEND)
 }
 
+/// Resuelve el inicio y confirma que el portal responde antes de devolver la URL.
 pub async fn home_url(repo: impl RouteRepository) -> Result<reqwest::Url, &'static str> {
     let url = resolve_home(visible(repo.public_catalog().await?)?)?;
     repo.check_portal(&url).await?;
     Ok(url)
 }
 
+/// Prefiere la ruta pública de inicio y rechaza destinos fuera del espacio de renderizado público.
 fn resolve_home(links: Vec<Link>) -> Result<reqwest::Url, &'static str> {
     let path = links
         .iter()
@@ -122,7 +129,7 @@ fn prefer_home_and_reject_external_or_private_paths() {
         ])
         .unwrap()
         .as_str(),
-        "https://qa-azure.mabsbygabs.com/public/render/home"
+        format!("{FRONTEND}/public/render/home")
     );
     for path in [
         "//otro.invalid",
@@ -138,10 +145,8 @@ fn prefer_home_and_reject_external_or_private_paths() {
 #[test]
 fn navigation_stays_on_the_qa_origin() {
     let allowed = |s: &str| allowed_page(&reqwest::Url::parse(s).unwrap());
-    assert!(allowed(
-        "https://qa-azure.mabsbygabs.com/public/render/login"
-    ));
-    assert!(!allowed("https://qa-azure.mabsbygabs.com.other.invalid/"));
-    assert!(!allowed("http://qa-azure.mabsbygabs.com/"));
-    assert!(!allowed("https://qa-azure.mabsbygabs.com:8080/"));
+    assert!(allowed(&format!("{FRONTEND}/public/render/login")));
+    assert!(!allowed(&format!("{FRONTEND}.other.invalid/")));
+    assert!(!allowed(&FRONTEND.replace("https:", "http:")));
+    assert!(!allowed(&format!("{FRONTEND}:8080/")));
 }

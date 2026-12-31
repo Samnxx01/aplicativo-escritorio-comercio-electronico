@@ -1,6 +1,6 @@
 ﻿# Server Desktop
 
-Cliente de escritorio de MABS para Windows desarrollado con Tauri 2, Rust, React 19, TypeScript y Vite. La versión 0.3.2 está en integración con QA y requiere conexión a Internet.
+Cliente de escritorio de MABS para Windows desarrollado con Tauri 2, Rust, React 19, TypeScript y Vite. La versión 0.3.5 está en integración con QA y requiere conexión a Internet.
 
 **Estado de la migración.** La aplicación consulta el catálogo real de Azure y muestra las páginas web de QA. Tras validar la sesión, Módulos CLOUD muestra las 14 consultas nativas. Los formularios web dependen del menú personal. Las operaciones usan los formularios de QA en la ventana principal. Queda pendiente validar el recorrido por rol y establecimiento.
 
@@ -22,11 +22,11 @@ Tauri inicia Vite en el puerto 1420. Ejecutar solo `npm.cmd run dev` abre el fro
 
 | Servicio | Dirección | Uso |
 | --- | --- | --- |
-| API | https://api-azure.mabsbygabs.com/api | El cliente Rust lee el catálogo y comprueba la disponibilidad del acceso. |
-| Frontend | https://qa-azure.mabsbygabs.com | Vistas públicas e inicio de sesión. |
-| Documentación | https://api-azure.mabsbygabs.com/api-docs/ | Swagger tiene autenticación independiente. |
+| API | API_BASE_URL | El cliente Rust lee el catálogo y comprueba la disponibilidad del acceso. |
+| Frontend | FRONTEND_URL | Vistas públicas e inicio de sesión. |
+| Documentación | Origen de API_BASE_URL seguido de /api-docs/ | Swagger tiene autenticación independiente. |
 
-La API nativa se limita a Azure mediante [qa-api.txt](src-tauri/config/qa-api.txt) y el proxy HTTPS de QA. El destino queda fijado al compilar.
+Las conexiones se configuran en [.env](.env), incluido en Git y reservado para la configuración pública. Cargo lee el archivo al compilar y [env.rs](src-tauri/src/infrastructure/env.rs) expone las constantes. API_BASE_URL apunta a la API directa, FRONTEND_URL al portal y API_PROXY_URL al mismo portal seguido de /api. Usa valores sin comillas ni barra final, HTTPS y un subdominio de TRUSTED_DOMAIN (dominio base sin protocolo ni ruta). No incluyas credenciales. Tras modificarlo, recompila la aplicación. El instalador no requiere un archivo .env externo.
 
 ## Recuperación al iniciar
 
@@ -39,7 +39,7 @@ El iniciador React distingue fallos de API y portal. Si hay un error de red o un
 1. En **Inicio**, verifica que aparezcan las rutas habilitadas por el catálogo. En QA se comprobaron Inicio, Contacto, Productos, Quiénes somos y Modelo de negocio. La lista puede cambiar según el servidor.
 2. Si falla la consulta inicial, revisa el diagnóstico de conexión y pulsa **Reintentar**. Si la consulta funciona, la aplicación abre directamente la página de QA.
 3. Pulsa **Ingresar** en el menú de MABS. Usa una cuenta de pruebas de la aplicación. Cerrar la ventana no equivale a cerrar sesión. Usa el cierre de sesión del sitio.
-4. Abre **Módulos CLOUD** desde el menú nativo después de ingresar. Incluso la copia de Productos requiere conexión para validar la sesión. Consulta el [alcance por módulo](docs/enterprise-modules.md).
+4. Entra al panel privado de administración y abre **Módulos CLOUD**. La barra con **Probar impresora** y el atajo Ctrl+Shift+L requieren ruta administrativa y sesión autorizada. Incluso la copia de Productos requiere conexión para validar la sesión. Consulta el [alcance por módulo](docs/enterprise-modules.md).
 5. Para validar el acceso privado, comprueba el menú por rol, la caducidad, la revocación y el aislamiento entre establecimientos con cuentas de QA autorizadas. Estas comprobaciones siguen pendientes. Evita operaciones de escritura en producción.
 
 ### Operación CLOUD
@@ -81,6 +81,10 @@ Para preparar paquetes de distribución, usa `npm.cmd run tauri build`. La salid
 
 Elige un único instalador. El EXE de NSIS instala por usuario. El MSI de WiX permite probar el flujo de Windows Installer. Ambos requieren Internet para consultar el catálogo y cargar el portal. El identificador de la aplicación es `com.mabsbygabs.desktop.qa`. Las versiones anteriores con identificador `pixel` pueden conservar su propio perfil de WebView2. No copies tokens entre perfiles.
 
+Desde 0.3.3, los instaladores EXE y MSI ejecutan un asistente Rust antes de instalar o desinstalar. Guarda el trabajo pendiente. En la sesión de Windows que inicia el proceso, el asistente identifica las instancias de software-escritorio.exe por su ruta de instalación, solicita el cierre de ventanas y espera hasta ocho segundos. Si persisten, intenta forzar su salida. La aplicación también sale al destruir su ventana principal. No se cierran globalmente los procesos de WebView2. Windows puede impedir el cierre si la aplicación se ejecuta con más privilegios o en otra sesión.
+
+En el EXE 0.3.5 elige **No desinstalar** para actualizar sobre la instalación existente. Se comprueba directamente si Windows permite reemplazar o eliminar el archivo sin solicitar el cierre de servicios ajenos. Si hay un bloqueo real, se ofrece reintentar o cancelar. El desinstalador de una versión previa conserva su comportamiento. Para la primera actualización desde esa versión, cierra las ventanas abiertas y utiliza el mismo tipo de paquete que instalaste. La prueba de aislamiento se ejecuta tras compilar en Windows desde src-tauri con `rustc --edition=2024 --test installer/check_close.rs -o target/installer/check.exe` y `.\target\installer\check.exe`.
+
 Tras compilar, ejecuta `./scripts/verify-installers.ps1` en PowerShell. Comprueba el nombre, versión en el nombre y cabecera de cada paquete y crea `SHA256SUMS.txt` en el directorio bundle. Las sumas sirven para detectar cambios respecto de una copia conocida. No sustituyen la firma de código.
 
 El [flujo de Windows](.github/workflows/windows-qa.yml) prepara las comprobaciones de compilación y pruebas en solicitudes de cambio. La ejecución manual añade empaquetado y guarda los artefactos durante siete días en GitHub Actions. No publica releases. Queda pendiente validar el flujo en un runner de GitHub.
@@ -95,7 +99,7 @@ El [flujo de Windows](.github/workflows/windows-qa.yml) prepara las comprobacion
 
 - React llama al [cliente IPC](src/infrastructure/tauri/ipc.ts). Los comandos registrados son `public_routes`, `connection_status`, `open_home`, `open_operation`, `business_access` y `business_query`, `focus_portal`, `invoice_preview` y `sale_ticket`.
 - [Navegación](src-tauri/src/modules/navigation/) separa comandos, servicios, interfaces y repositorio. El [transporte HTTP](src-tauri/src/infrastructure/http.rs) reutiliza el cliente, limita tiempos y tamaño de respuesta y rechaza redirecciones.
-- El catálogo se obtiene con `GET /api/seguridad/rutas/listarRutas/public`. El escritorio abre /public/render/home si está visible o la primera página pública compatible del menú. La vista web principal navega directamente al origen QA, sin iframe y con el menú nativo Módulos CLOUD. No se concedieron permisos IPC al sitio remoto.
+- El catálogo se obtiene con `GET /api/seguridad/rutas/listarRutas/public`. El escritorio abre /public/render/home si está visible o la primera página pública compatible del menú. La vista web principal navega directamente al origen QA, sin iframe. En las páginas públicas no se muestra la barra nativa. No se concedieron permisos IPC al sitio remoto.
 - El backend conserva la autoridad sobre permisos y reglas de negocio. El escritorio no se conecta directamente a MongoDB.
 - No guardes contraseñas de Swagger, tokens, certificados ni claves privadas en el repositorio. La sesión web queda a cargo del frontend de QA. Rust reutiliza la cookie segura HttpOnly para validar el acceso y consultar la API.
 
@@ -104,7 +108,7 @@ El [flujo de Windows](.github/workflows/windows-qa.yml) prepara las comprobacion
 | Síntoma | Qué comprobar |
 | --- | --- |
 | El catálogo responde pero la vista está vacía | Verifica el acceso a QA y el origen permitido por Tauri. La API y las vistas son servicios diferentes. |
-| No aparece el acceso | Revisa que el sitio de QA esté disponible y muestre Ingresar. |
+| No aparece el acceso | Verifica que estés en /admin o un subdirectorio y que la sesión tenga fuente roles o rolesGlobales. Los roles corporativos no tienen este menú. |
 | Se sigue viendo una versión anterior | Ejecuta el build web y recompila el ejecutable. El build de Vite por sí solo no actualiza el EXE. |
 
 ## Documentación técnica

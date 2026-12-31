@@ -1,4 +1,6 @@
+// Contratos de presentación, búsqueda y diagnóstico de las consultas CLOUD.
 import shortcuts from "./components.json" with { type: "json" };
+﻿/** Identificador, título, descripción y grupo. El orden determina la barra lateral tras validar la sesión. */
 ﻿export const modules = [
   ["products", "Productos", "Catálogo público y precios publicados", "Catálogo"],
   ["users", "Usuarios y permisos", "Accesos de menú de tu sesión", "Catálogo"],
@@ -18,6 +20,7 @@ import shortcuts from "./components.json" with { type: "json" };
 
 export type Module = (typeof modules)[number][0];
 export type Table = { columns: string[]; rows: string[][]; cached: boolean; timestamp: number; truncated: boolean; more: boolean };
+/** Valida la estructura recibida por IPC antes de usar índices de fila o metadatos de paginación. */
 export function validateTable(value: unknown): Table {
   const table = value as Partial<Table>;
   if (!table || !Array.isArray(table.columns) || !table.columns.length ||
@@ -28,8 +31,13 @@ export function validateTable(value: unknown): Table {
       !Number.isSafeInteger(table.timestamp)) throw "FORMAT";
   return table as Table;
 }
+/** Permite buscar sin distinguir mayúsculas ni tildes y conserva intactos los valores originales. */
 const normalize = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const collator = new Intl.Collator("es", { numeric: true, sensitivity: "base" });
+/**
+ * Filtra el lote recibido y ordena las coincidencias según la columna seleccionada.
+ * @param column Índice desde cero. El valor -1 conserva el orden del lote.
+ */
 export function search(rows: string[][], query: string, column: number, descending: boolean) {
   const terms = normalize(query).split(/\s+/).filter(Boolean);
   const result = rows.filter(row => {
@@ -50,6 +58,7 @@ export function search(rows: string[][], query: string, column: number, descendi
 export function difference(actual: string, recorded: string) {
   const valid = /^-?\d{1,15}(?:\.\d{1,6})?$/;
   if (!valid.test(actual) || !valid.test(recorded) || actual.startsWith("-")) return null;
+  /** Utiliza enteros con seis decimales de precisión para evitar errores de coma flotante. */
   const scaled = (s: string) => {
     const [whole, fraction = ""] = s.replace("-", "").split(".");
     return BigInt(whole + fraction.padEnd(6, "0")) * (s.startsWith("-") ? -1n : 1n);
@@ -61,13 +70,16 @@ export function difference(actual: string, recorded: string) {
 }
 
 export type Operation = { name: string; group: string; path: string; component: string };
+/** Relaciona formularios por componente exacto o alias conocido, sin utilizar el nombre visible. */
 export function related(id: Module, items: Operation[]) {
   return items.filter(item => shortcuts[id].includes(item.component.replace(/\.[jt]sx?$/i, "")));
 }
+/** Identifica los módulos asociados a formularios web. La barra de consultas nativas se habilita al validar la sesión. */
 export function visibleModules(items: Operation[]) {
   return modules.filter(([id]) => related(id,items).length > 0);
 }
 
+/** Busca coincidencias completas de SKU o código de barras y conserva los posibles duplicados. */
 export function exactProduct(rows: string[][], input: string) {
   const code = input.trim();
   if (!code) return [];
@@ -78,10 +90,12 @@ const diagnosticCodes = new Set([
   "SESSION","DENIED","FORBIDDEN","ORIGIN","STORAGE","EMPTY","FORMAT","LIMIT","RATE_LIMIT",
   "NETWORK","UNAVAILABLE","OFFLINE","HTTP","CONFIG","CATALOG","EXPORT",
 ]);
+/** Reduce los errores a una lista cerrada antes de mostrarlos en el diagnóstico. */
 export function diagnosticCode(value: unknown) {
   return typeof value === "string" && diagnosticCodes.has(value) ? value : "UNKNOWN";
 }
 
+/** Indica qué lecturas debe omitir el diagnóstico. Si falta un formulario, la API evalúa la consulta nativa. */
 export function planChecks(items:Operation[], unconfirmed:Module[]) {
   return modules.map(([id,name]) => ({
     id, name,

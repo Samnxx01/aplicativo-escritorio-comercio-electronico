@@ -1,6 +1,6 @@
 [package]
 name = "software-escritorio"
-version = "0.3.2"
+version = "0.3.5"
 description = "Cliente de escritorio MABS para el entorno QA"
 authors = ["MABS"]
 edition = "2024"

@@ -1,0 +1,12 @@
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <!-- Windows Installer ejecuta el asistente con el usuario actual antes de comprobar archivos en uso. -->
+  <Fragment>
+    <ComponentGroup Id="ServerDesktopLifecycle" />
+    <Binary Id="DesktopCloser" SourceFile="$(sys.SOURCEFILEDIR)..\target\installer\close.exe" />
+    <CustomAction Id="CloseServerDesktop" BinaryKey="DesktopCloser" ExeCommand="&quot;[#Path]&quot;"
+                  Execute="immediate" Impersonate="yes" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="CloseServerDesktop" Before="InstallValidate">NOT (REMOVE="ALL" AND NOT Installed)</Custom>
+    </InstallExecuteSequence>
+  </Fragment>
+</Wix>

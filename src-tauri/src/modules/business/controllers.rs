@@ -1,3 +1,4 @@
+//! Comandos de Tauri. Vinculan cada consulta con la ventana local y la sesión del portal.
 use super::{
     models::{Module, Table},
     operations,
@@ -8,30 +9,25 @@ use crate::{infrastructure::http::ApiBase, modules::navigation::services::local_
 use reqwest::{Url, header::HeaderValue};
 use tauri::{Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-async fn check(app: &tauri::AppHandle) -> Result<(), &'static str> {
+/// Comprueba la autorización y la continuidad de la sesión antes de mostrar los módulos.
+pub(super) async fn check(app: &tauri::AppHandle) -> Result<(), &'static str> {
     let (repo, main, url) = context(app)?;
     services::authorize(&repo).await?;
     verify(&repo, &main, url).await?;
     Ok(())
 }
 
+/// Crea o enfoca la ventana privada tras validar el acceso. Si falla, descarta cualquier ventana anterior.
 pub async fn open(app: tauri::AppHandle, item: tauri::menu::MenuItem<tauri::Wry>) {
     let _ = item.set_enabled(false);
     let _ = item.set_text("Validando sesión…");
     let result = check(&app).await;
     let _ = item.set_enabled(true);
-    if let Err(reason) = result {
-        if let Some(w) = app.get_webview_window("business") {
-            let _ = w.destroy();
-        }
-        let _ = item.set_text(match reason {
-            "SESSION" => "Módulos CLOUD · Inicia sesión en Ingresar y vuelve a pulsar aquí",
-            "DENIED" => "Módulos CLOUD · Cuenta sin acceso",
-            _ => "Módulos CLOUD · No se pudo validar la sesión. Reintentar",
-        });
+    let _ = item.set_text("Módulos CLOUD");
+    if result.is_err() {
+        super::admin_menu::revoke(&app);
         return;
     }
-    let _ = item.set_text("Módulos CLOUD");
     if let Some(w) = app.get_webview_window("business") {
         let _ = w.unminimize();
         let _ = w.set_focus();
@@ -48,13 +44,15 @@ pub async fn open(app: tauri::AppHandle, item: tauri::menu::MenuItem<tauri::Wry>
     }
 }
 
+/// Recupera las cookies de sesión correspondientes al destino desde la ventana de confianza.
+/// El encabezado se marca como sensible para evitar que el diagnóstico muestre su contenido.
 fn session(main: &WebviewWindow, url: Url) -> Result<HeaderValue, &'static str> {
     if main
         .url()
         .map_err(|_| "SESSION")?
         .origin()
         .ascii_serialization()
-        != "https://qa-azure.mabsbygabs.com"
+        != crate::infrastructure::env::FRONTEND_URL
     {
         return Err("SESSION");
     }
@@ -92,6 +90,7 @@ fn session(main: &WebviewWindow, url: Url) -> Result<HeaderValue, &'static str> 
     Ok(header)
 }
 
+/// Devuelve las rutas admitidas y los módulos sin lectura confirmada. Rechaza llamadas desde ventanas ajenas.
 #[tauri::command]
 pub async fn business_access(
     window: WebviewWindow,
@@ -105,6 +104,7 @@ pub async fn business_access(
     Ok(menu)
 }
 
+/// Vuelve a consultar el menú y abre únicamente una ruta aún autorizada en la ventana principal.
 #[tauri::command]
 pub async fn open_operation(window: WebviewWindow, path: String) -> Result<(), &'static str> {
     let main = window
@@ -118,6 +118,8 @@ pub async fn open_operation(window: WebviewWindow, path: String) -> Result<(), &
     main.set_focus().map_err(|_| "NETWORK")
 }
 
+/// Recibe un módulo, una página y la opción de copia local. Devuelve solo columnas proyectadas.
+/// Antes de entregar datos comprueba que la sesión utilizada siga vigente.
 #[tauri::command]
 pub async fn business_query(
     window: WebviewWindow,
@@ -134,11 +136,13 @@ pub async fn business_query(
     Ok(result)
 }
 
+/// Contrasta la cookie original o vuelve a validar la identidad web después de una operación asíncrona.
 async fn verify(
     repo: &DesktopRepository,
     main: &WebviewWindow,
     url: Url,
 ) -> Result<(), &'static str> {
+    super::admin_menu::require_private(main)?;
     if let Some(portal) = &repo.portal {
         return portal.verify().await;
     }
@@ -148,6 +152,8 @@ async fn verify(
     Ok(())
 }
 
+/// Prepara un repositorio por operación. Busca primero la cookie del proxy y después la de la API directa.
+/// Si no están disponibles, las lecturas privadas se delegan al portal en su propio origen.
 fn context(
     app: &tauri::AppHandle,
 ) -> Result<(DesktopRepository, WebviewWindow, Url), &'static str> {
@@ -163,6 +169,7 @@ fn context(
         session: None,
     };
     let main = app.get_webview_window("main").ok_or("SESSION")?;
+    super::admin_menu::require_private(&main)?;
     let api_url = repo.session_url()?;
     let proxy = ApiBase::qa_proxy()?;
     let proxy_url = proxy.endpoint(&["registro", "sesion", "actual"])?;
@@ -180,6 +187,7 @@ fn context(
     Ok((repo, main, url))
 }
 
+/// Solicita una copia de una venta existente identificada por página, factura, fecha y número.
 #[tauri::command]
 pub async fn sale_ticket(
     window: WebviewWindow,
@@ -197,6 +205,7 @@ pub async fn sale_ticket(
     Ok(ticket)
 }
 
+/// Devuelve el foco al portal para que el usuario pueda iniciar sesión.
 #[tauri::command]
 pub async fn focus_portal(window: WebviewWindow) -> Result<(), &'static str> {
     if window.label() != "business" || !local_page(&window.url().map_err(|_| "FORBIDDEN")?) {
@@ -210,6 +219,7 @@ pub async fn focus_portal(window: WebviewWindow) -> Result<(), &'static str> {
     main.set_focus().map_err(|_| "WINDOW")
 }
 
+/// Busca una factura aceptada e inequívoca en el lote y construye la ruta de su representación gráfica.
 fn invoice_url(
     body: &serde_json::Value,
     selection: Option<(&str, &str)>,
@@ -245,6 +255,7 @@ fn invoice_url(
     ApiBase::qa_proxy()?.endpoint(&["invoices", id, "representacion-grafica"])
 }
 
+/// Revalida acceso a DIAN y obtiene el PDF mediante la sesión del portal.
 async fn prepare_invoice(
     repo: &DesktopRepository,
     page: u16,
@@ -265,6 +276,7 @@ async fn prepare_invoice(
     portal.verify().await
 }
 
+/// Abre la representación gráfica de una factura existente. La impresión se decide en el visor.
 #[tauri::command]
 pub async fn invoice_preview(
     window: WebviewWindow,
@@ -276,31 +288,30 @@ pub async fn invoice_preview(
         return Err("FORBIDDEN");
     }
     let (mut repo, main, _) = context(window.app_handle())?;
-    repo.portal = Some(super::portal::Portal::new(main));
+    repo.portal = Some(super::portal::Portal::new(main.clone()));
     repo.api = ApiBase::qa_proxy()?;
     repo.session = None;
     prepare_invoice(&repo, page, Some((&number, &date))).await?;
+    super::admin_menu::require_private(&main)?;
     repo.portal.as_ref().ok_or("SESSION")?.show_document().await
 }
 
+/// Diagnóstico de desarrollo para --check-cloud. Consulta el primer lote por módulo y registra estados sin volcar las filas.
+/// La opción --preview-dian permite abrir el documento temporal.
 #[cfg(debug_assertions)]
 pub async fn check_cloud(app: &tauri::AppHandle) {
     use super::interfaces::Repository;
     use Module::*;
     use tokio::time::{Duration, sleep};
-    for _ in 0..40 {
-        if app
-            .get_webview_window("main")
-            .and_then(|m| m.url().ok())
-            .is_some_and(|url| {
-                url.origin().ascii_serialization() == crate::modules::navigation::services::FRONTEND
-            })
-        {
+    // El arranque es público. Dar tiempo al operador para iniciar sesión y entrar al panel.
+    for _ in 0..240 {
+        if app.get_webview_window("main").is_some_and(|main| {
+            super::admin_menu::require_private(&main).is_ok() && main.menu().is_some()
+        }) {
             break;
         }
         sleep(Duration::from_millis(500)).await;
     }
-    sleep(Duration::from_secs(3)).await;
     let Ok((repo, main, url)) = context(app) else {
         println!("CLOUD context unavailable");
         return;

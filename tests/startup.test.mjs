@@ -1,3 +1,4 @@
+// Pruebas de errores públicos, cancelación y límites de reintento sin esperar a la red.
 ﻿import test from "node:test";
 import assert from "node:assert/strict";
 import { explain, retryDelay, recoverRead } from "../src/routes/startup.ts";

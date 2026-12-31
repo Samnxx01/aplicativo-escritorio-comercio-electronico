@@ -1,6 +1,7 @@
-// Executed in the existing QA document. Credentials never leave its origin.
-(key, endpoint) => {
-  if (location.origin !== "https://qa-azure.mabsbygabs.com") return false;
+// Rust ejecuta esta función dentro del portal. La sesión permanece en su origen.
+// key separa operaciones concurrentes y frontend procede del entorno validado.
+(key, endpoint, frontend) => {
+  if (location.origin !== frontend) return false;
   const current = () => localStorage.getItem("mabs_sesion") === "1" ? "cookie" : localStorage.getItem("token") || "cookie";
   const token = current();
   const cookie = token === "cookie";
@@ -11,6 +12,7 @@
       if (!event.key || ["token","mabs_sesion"].includes(event.key)) changed = true;
     };
     window.addEventListener("storage",sessionChanged);
+    // Este límite limpia el puente abandonado. No modifica la vigencia del JWT.
     const timer = setTimeout(() => window[key]?.close(), 45000);
     window[key] = {
       valid: () => !changed && token === current(),
@@ -60,13 +62,16 @@
               result={error:"FORMAT"};return;
             }
             if(changed || token !== current() || !window[key]) { result={error:"SESSION"};return; }
+            // El PDF queda en el navegador. Rust recibe solo la confirmación de disponibilidad.
             documentUrl = URL.createObjectURL(file);
             result={body:{pdf:true}};return;
           }
           const body = JSON.parse(text+decoder.decode());
           if (url.pathname === "/api/registro/sesion/actual") {
             const u = body.usuario;
-            const identity = JSON.stringify([u?.id,u?.tenantSuperAdminId,u?.tenantGlobalId,u?.tenantCorporativoId,u?.rolId]);
+            // Si cambian la cuenta, el ámbito o el rol se descarta el resultado pendiente.
+            const identity = JSON.stringify([u?.id,u?.tenantSuperAdminId,u?.tenantGlobalId,u?.tenantCorporativoId,u?.rolId,
+              u?.rolInfo?.id,u?.rolInfo?.fuente,u?.auth?.tenantScope?.rol?.fuente]);
             if (scope !== null && (scope !== identity || !u?.estado || body.ok!==true || body.sesion?.herenciaTenantCancelada)) changed=true;
             scope = identity;
           }

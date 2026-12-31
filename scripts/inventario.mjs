@@ -1,3 +1,4 @@
+// Analiza estáticamente las rutas del backend de referencia y escribe docs/endpoints.csv sin ejecutar los controladores.
 ﻿import ts from "typescript";
 import fs from "node:fs";
 import path from "node:path";
@@ -10,6 +11,7 @@ for (const file of [...fs.readdirSync(root,{recursive:true}).filter(f=>f.endsWit
   const imports = new Map();
   for (const s of source.statements) if(ts.isImportDeclaration(s) && s.importClause?.name)
     imports.set(s.importClause?.name?.text,path.relative(root,path.resolve(root,path.dirname(file),s.moduleSpecifier.text)));
+  /** Recorre el árbol de sintaxis para relacionar montajes, métodos, rutas y middleware. */
   function visit(n) {
     if(ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)) {
       const owner = n.expression.expression.getText(), method = n.expression.name.text;
@@ -35,6 +37,7 @@ for (const file of [...fs.readdirSync(root,{recursive:true}).filter(f=>f.endsWit
 }
 const rows=[["Método","Ruta montada","Declaración","Parámetros de ruta","Montaje","Origen","Middleware de montaje","router.use anteriores (ver alcance)","Validaciones y middleware","Controlador","Permiso efectivo","Respuesta"]];
 let pending=0;
+/** Reconstruye prefijos de rutas anidadas y evita volver a recorrer archivos ya visitados. */
 function resolveMounts(file,seen=[]){
   if(seen.includes(file)) return [];
   return (mounts.get(file)??[]).flatMap(([base,ref,mw,parent])=>{

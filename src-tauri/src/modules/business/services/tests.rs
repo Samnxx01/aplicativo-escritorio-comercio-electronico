@@ -1,3 +1,4 @@
+//! Pruebas con repositorios simulados. Cubren aislamiento de datos, permisos, paginación y revocación.
 use super::*;
 use serde_json::json;
 
@@ -15,8 +16,8 @@ fn project_only_listed_product_fields() {
 fn no_private_data_without_active_scope() {
     for body in [
         json!({}),
-        json!({"ok":true,"usuario":{"id":"u","estado":true}}),
-        json!({"ok":true,"usuario":{"id":"u","estado":true,"tenantGlobalId":"t"},"sesion":{"herenciaTenantCancelada":true}}),
+        json!({"ok":true,"usuario":{"rolInfo":{"fuente":"roles"},"id":"u","estado":true}}),
+        json!({"ok":true,"usuario":{"rolInfo":{"fuente":"roles"},"id":"u","estado":true,"tenantGlobalId":"t"},"sesion":{"herenciaTenantCancelada":true}}),
     ] {
         assert!(validate_session(&body).is_err())
     }
@@ -98,6 +99,7 @@ fn private_modules_project_only_safe_fields() {
     assert_eq!(menu.rows.len(), 2);
 }
 
+/// Simula una sesión activa o caducada y detecta accesos imprevistos al almacenamiento.
 struct SessionFixture(bool);
 impl Repository for SessionFixture {
     async fn actions(&self, path: &str) -> Result<Value, &'static str> {
@@ -111,7 +113,7 @@ impl Repository for SessionFixture {
                 return Err("SESSION");
             }
             return Ok(
-                json!({"ok":true,"usuario":{"id":"u","tenantGlobalId":"t","estado":true},"sesion":{"herenciaTenantCancelada":false}}),
+                json!({"ok":true,"usuario":{"rolInfo":{"fuente":"roles"},"id":"u","tenantGlobalId":"t","estado":true},"sesion":{"herenciaTenantCancelada":false}}),
             );
         }
         assert!(self.0);
@@ -324,4 +326,26 @@ fn every_module_rechecks_access_after_menu_revocation() {
             assert_eq!(query(&actor, module, false, 1).await.unwrap_err(), "DENIED");
         }
     })
+}
+
+#[test]
+fn only_administrative_role_sources_are_admitted() {
+    let mut body =
+        json!({"ok":true,"usuario":{"id":"u","estado":true,"tenantGlobalId":"t","rol":"ADMIN"}});
+    assert_eq!(validate_session(&body), Err("DENIED"));
+    for source in ["rolesCorporativos", "rolescorporativos", "desconocido", ""] {
+        body["usuario"]["rolInfo"]["fuente"] = json!(source);
+        assert_eq!(validate_session(&body), Err("DENIED"));
+    }
+    for source in ["roles", "rolesGlobales", "ROLESGLOBALES"] {
+        body["usuario"]["rolInfo"]["fuente"] = json!(source);
+        assert!(validate_session(&body).is_ok());
+    }
+    body["usuario"]["auth"]["tenantScope"]["rol"]["fuente"] = json!("rolesCorporativos");
+    assert_eq!(validate_session(&body), Err("DENIED"));
+    body["usuario"]["rolInfo"] = json!(null);
+    body["usuario"]["auth"]["tenantScope"]["rol"]["fuente"] = json!("roles");
+    assert!(validate_session(&body).is_ok());
+    body["usuario"]["rolCorporativoScope"] = json!({"id":"corporativo"});
+    assert_eq!(validate_session(&body), Err("DENIED"));
 }

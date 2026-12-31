@@ -1,3 +1,4 @@
+//! Puente de lectura con el documento del portal. Cada operación utiliza una clave temporal distinta.
 use crate::modules::navigation::services::FRONTEND;
 use reqwest::Url;
 use serde_json::Value;
@@ -6,17 +7,20 @@ use tauri::WebviewWindow;
 use tokio::time::{Duration, sleep, timeout};
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
+/// Identifica la ventana y el estado temporal de una operación en WebView2.
 pub struct Portal {
     main: WebviewWindow,
     key: String,
 }
 impl Portal {
+    /// Reserva una clave para que dos consultas concurrentes no compartan resultados.
     pub fn new(main: WebviewWindow) -> Self {
         Self {
             main,
             key: format!("__mabsRead{}", NEXT.fetch_add(1, Ordering::Relaxed)),
         }
     }
+    /// Comprueba el origen antes de evaluar código local y limita la espera del callback a tres segundos.
     async fn eval(&self, code: String) -> Result<Value, &'static str> {
         if self
             .main
@@ -40,6 +44,7 @@ impl Portal {
             .ok_or("SESSION")?;
         serde_json::from_str(&raw).map_err(|_| "FORMAT")
     }
+    /// Revalida la sesión antes de abrir el documento pendiente.
     pub async fn show_document(&self) -> Result<(), &'static str> {
         self.verify().await?;
         if self
@@ -52,13 +57,15 @@ impl Portal {
             Err("WINDOW")
         }
     }
+    /// Consulta la identidad activa y verifica que el puente no haya detectado un cambio de cuenta.
     pub async fn verify(&self) -> Result<(), &'static str> {
-        let url =
-            Url::parse(&format!("{FRONTEND}/api/registro/sesion/actual")).map_err(|_| "CONFIG")?;
+        let url = Url::parse(&format!(
+            "{}/registro/sesion/actual",
+            crate::infrastructure::env::API_PROXY_URL
+        ))
+        .map_err(|_| "CONFIG")?;
         let response = self.get(&url).await?;
-        if response["ok"] != true || response["usuario"]["estado"] != true {
-            return Err("SESSION");
-        }
+        super::services::validate_session(&response)?;
         if self
             .eval(format!("window.{}?.valid() === true", self.key))
             .await?
@@ -69,12 +76,21 @@ impl Portal {
             Err("SESSION")
         }
     }
+    /// Solo acepta rutas de API en el origen del portal. Serializa los argumentos antes de inyectarlos.
+    /// Espera hasta 120 consultas de estado y reduce los fallos a códigos conocidos.
     pub async fn get(&self, url: &Url) -> Result<Value, &'static str> {
         if url.origin().ascii_serialization() != FRONTEND || !url.path().starts_with("/api/") {
             return Err("ORIGIN");
         }
         let path = serde_json::to_string(url.as_str()).map_err(|_| "CONFIG")?;
-        let launch = format!("({})(\"{}\",{})", include_str!("portal.js"), self.key, path);
+        let origin = serde_json::to_string(FRONTEND).map_err(|_| "CONFIG")?;
+        let launch = format!(
+            "({})(\"{}\",{},{})",
+            include_str!("portal.js"),
+            self.key,
+            path,
+            origin
+        );
         let started = self.eval(launch).await?;
         if started != true {
             #[cfg(debug_assertions)]
@@ -113,6 +129,7 @@ impl Portal {
     }
 }
 impl Drop for Portal {
+    /// Solicita la limpieza del estado temporal al liberar el puente.
     fn drop(&mut self) {
         let _ = self.main.eval(format!("window.{}?.close()", self.key));
     }

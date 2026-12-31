@@ -1,8 +1,10 @@
+// Diagnóstico opcional del catálogo público.
 import { useEffect, useState } from "react";
 import { request } from "../../infrastructure/tauri/ipc";
 
 type Result = { origin: string; visible: number; elapsed_ms: number };
 import { explain } from "../../routes/startup";
+/** Comprueba el formato de la respuesta antes de mostrar origen, cantidad de rutas y latencia. */
 export function ConnectionPanel() {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Result | string | null>(null);

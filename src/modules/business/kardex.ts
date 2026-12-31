@@ -1,6 +1,11 @@
+// Preparación del lote de movimientos de inventario para imprimir.
 import { search, type Table } from "./models.ts";
 import { printPaper } from "./ticket.ts";
 
+/**
+ * Compara la tabla visible con la lectura reciente antes de reproducir filtros y orden.
+ * @throws STALE si cambia la tabla o la respuesta es incompleta. EMPTY si el filtro elimina todas las filas.
+ */
 export function reportRows(previous:Table, fresh:Table, query:string, column:number, desc:boolean) {
   if (fresh.cached || fresh.truncated || fresh.columns.length!==5 ||
       JSON.stringify([previous.columns, previous.rows])!==JSON.stringify([fresh.columns,fresh.rows])) throw "STALE";
@@ -9,6 +14,7 @@ export function reportRows(previous:Table, fresh:Table, query:string, column:num
   return rows;
 }
 
+/** Construye el documento con texto plano y la hora de Colombia. La impresión cubre únicamente el lote indicado. */
 export function printKardex(previous:Table, fresh:Table, batch:number, query:string, sort:{column:number;desc:boolean}) {
   const rows=reportRows(previous,fresh,query,sort.column,sort.desc);
   const paper=document.createElement("article");

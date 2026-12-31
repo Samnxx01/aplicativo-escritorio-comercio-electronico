@@ -1,3 +1,4 @@
+//! Ventanas de documentos web y diagnóstico de papel térmico.
 use crate::modules::navigation::services::{FRONTEND, local_page};
 use reqwest::Url;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -5,6 +6,7 @@ use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, webview::NewWindowRespons
 
 static NEXT_DOCUMENT: AtomicU64 = AtomicU64::new(1);
 
+/// Comprueba que el documento temporal sea un blob del portal con un identificador válido.
 fn is_document(url: &Url) -> bool {
     if url.scheme() != "blob" || url.query().is_some() || url.fragment().is_some() {
         return false;
@@ -26,6 +28,7 @@ fn is_document(url: &Url) -> bool {
         })
 }
 
+/// Limita cada ventana emergente al documento solicitado e impide ventanas anidadas.
 pub fn configure<'a>(
     builder: WebviewWindowBuilder<'a, tauri::Wry, tauri::App>,
     app: tauri::AppHandle,
@@ -52,6 +55,7 @@ pub fn configure<'a>(
     })
 }
 
+/// Enfoca la prueba térmica existente o crea una ventana local sin acceder a ventas.
 pub fn test_page(app: tauri::AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window("thermal-test") {
         window.unminimize()?;

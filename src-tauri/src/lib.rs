@@ -1,7 +1,10 @@
+//! Ciclo de vida de las ventanas, menú nativo y comandos disponibles desde el escritorio.
 mod infrastructure;
 mod modules;
 use modules::navigation::controllers::{connection_status, open_home, public_routes};
 
+/// Crea la ventana principal y registra los comandos IPC de Tauri.
+/// La ventana principal controla el cierre de las consultas, los documentos y la prueba térmica.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -31,15 +34,12 @@ pub fn run() {
             let lifecycle = handle.clone();
             let main = modules::printing::configure(
                 tauri::WebviewWindowBuilder::from_config(app, config)?
-                    .menu(menu)
                     .on_menu_event(move |window, event| {
                         if event.id().as_ref() == "thermal-test" {
                             use tauri::Manager;
                             let app = window.app_handle().clone();
                             tauri::async_runtime::spawn(async move {
-                                if modules::printing::test_page(app).is_err() {
-                                    eprintln!("No se pudo abrir la prueba de impresora");
-                                }
+                                modules::business::admin_menu::open_test(app).await;
                             });
                         } else if event.id().as_ref() == "business" {
                             use tauri::Manager;
@@ -54,6 +54,7 @@ pub fn run() {
                 handle,
             )
             .build()?;
+            modules::business::admin_menu::watch(main.clone(), menu);
             #[cfg(debug_assertions)]
             if std::env::args().any(|arg| arg == "--check-cloud") {
                 let app = app.handle().clone();
@@ -73,6 +74,7 @@ pub fn run() {
                             let _ = child.destroy();
                         }
                     }
+                    lifecycle.exit(0);
                 }
             });
             Ok(())

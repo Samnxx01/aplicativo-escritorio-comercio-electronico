@@ -1,3 +1,4 @@
+//! Contratos de lectura, límites de página, proyección de campos y vigencia de la sesión.
 use super::{
     interfaces::Repository,
     models::{Module, Spec, Table},
@@ -10,6 +11,7 @@ const SESSION: Spec = Spec {
     columns: &[],
 };
 
+/// Selecciona endpoint y columnas por módulo. La interfaz nunca proporciona una URL arbitraria.
 pub(super) fn spec(module: Module) -> Spec {
     use Module::*;
     let (route, columns): (&'static str, &'static [(&str, &str)]) = match module {
@@ -145,6 +147,7 @@ pub(super) fn spec(module: Module) -> Spec {
     Spec { route, columns }
 }
 
+/// Recorre campos anidados separados por puntos y convierte valores escalares en texto para la tabla.
 fn cell(row: &Value, path: &str) -> String {
     let value = path.split('.').fold(row, |v, key| &v[key]);
     match value {
@@ -155,6 +158,8 @@ fn cell(row: &Value, path: &str) -> String {
     }
 }
 
+/// Normaliza el menú, las ventas y las listas del backend. Conserva únicamente las columnas definidas en spec.
+/// Marca el recorte después de 5000 filas y distingue una lista vacía de una respuesta incompatible.
 fn project(module: Module, body: &Value) -> Result<Table, &'static str> {
     let spec = spec(module);
     let data = if module == Module::Users {
@@ -207,10 +212,35 @@ fn project(module: Module, body: &Value) -> Result<Table, &'static str> {
     })
 }
 
-fn validate_session(body: &Value) -> Result<(), &'static str> {
+/// Exige identidad activa, ámbito de tenant y herencia vigente. SESSION solicita autenticación y DENIED indica falta de alcance.
+pub(super) fn validate_session(body: &Value) -> Result<(), &'static str> {
     let user = &body["usuario"];
     if body["ok"] != true || user["estado"] != true || cell(user, "id").is_empty() {
         return Err("SESSION");
+    }
+    // El contrato de sesión distingue la colección de origen del nombre editable del rol.
+    // Si el servidor devuelve ambas representaciones, deben coincidir.
+    let mut confirmed = None;
+    for source in [
+        &user["rolInfo"]["fuente"],
+        &user["auth"]["tenantScope"]["rol"]["fuente"],
+    ] {
+        if source.is_null() {
+            continue;
+        }
+        let value = source.as_str().ok_or("DENIED")?.trim().to_ascii_lowercase();
+        if !matches!(value.as_str(), "roles" | "rolesglobales")
+            || confirmed.as_ref().is_some_and(|prev| prev != &value)
+        {
+            return Err("DENIED");
+        }
+        confirmed = Some(value);
+    }
+    if confirmed.is_none()
+        || !user["rolCorporativoScope"].is_null()
+        || !user["auth"]["rolCorporativoScope"].is_null()
+    {
+        return Err("DENIED");
     }
     if body["sesion"]["herenciaTenantCancelada"] == true
         || ![
@@ -226,6 +256,7 @@ fn validate_session(body: &Value) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Usa la marca explícita de continuación o calcula si quedan filas según página, límite y total.
 fn has_more(body: &Value) -> bool {
     if let Some(flag) = body["hayMas"].as_bool() {
         return flag;
@@ -240,10 +271,13 @@ fn has_more(body: &Value) -> bool {
         _ => false,
     }
 }
+/// Consulta el estado actual del usuario. Esta operación valida la sesión sin renovar el JWT.
 pub async fn authorize(repo: &impl Repository) -> Result<(), &'static str> {
     validate_session(&repo.get(&SESSION, None).await?)
 }
 
+/// Comprueba la página y revalida la sesión y el menú incluso para lecturas de SQLite.
+/// Solo Productos puede guardar una copia pública completa. Usuarios reutiliza el menú de la cuenta.
 pub async fn query(
     repo: &impl Repository,
     module: Module,

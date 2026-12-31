@@ -1,6 +1,6 @@
 ﻿# Módulos CLOUD de QA
 
-Abre el portal principal, pulsa **Ingresar** y completa el acceso con una cuenta de pruebas. Luego selecciona **Módulos CLOUD** en la barra nativa. Si falta sesión, el menú indica que debes ingresar. Vuelve a pulsarlo después de iniciar sesión.
+Pulsa **Ingresar**, inicia sesión y entra a una ruta de administración del portal. **Módulos CLOUD** y **Probar impresora** solo aparecen en `/admin` y sus subrutas con una sesión administrativa validada. Volver a una página pública retira la barra y cierra las ventanas privadas. Las cuentas de fuente rolesCorporativos no reciben estos accesos, aunque el nombre del rol contenga «admin».
 
 Rust exige una respuesta válida de GET /api/registro/sesion/actual antes de crear o enfocar la ventana y antes de leer cualquier módulo. Comprueba el usuario activo, el alcance de tenant y la cancelación de herencia. Reutiliza la cookie segura HttpOnly mabs_sess y sus fragmentos en Azure o el proxy QA. Si el transporte nativo no dispone de esa cookie, la ventana de QA realiza las lecturas en su propio origen mediante la sesión web, clásica o por cookie. Se vuelve a comprobar el usuario y el tenant al finalizar. El contrato verificado permite validar la sesión, sin emitir otro JWT. Al caducar, usa Volver al portal e Ingresa nuevamente. Los datos de acceso no se pasan a React.
 
@@ -71,7 +71,7 @@ En la API de Azure y el proxy QA, las solicitudes sin credenciales devolvieron 4
 
 La sesión de prueba devolvió 26 entradas personales y 23 rutas navegables privadas. Hubo lecturas con registros en Clientes y DIAN. Se abrió una vista previa de PDF aceptado en WebView2. Las otras doce consultas, incluida Kardex, no tenían componente asociado en el menú recibido. Una entrada ausente no equivale a un rechazo HTTP del recurso.
 
-En Operaciones, despliega **Comprobar lecturas CLOUD** para comprobar los 14 módulos. Cuando existe una vista asociada y falta confirmación de GET (READ_UNCONFIRMED), se omite la lectura. DENIED durante la consulta señala un rechazo al revalidar o al solicitar el recurso. En desarrollo, el ejecutable de depuración acepta --check-cloud para mostrar únicamente estados en consola y salir. Si hay acceso a DIAN, consulta también la representación de la primera factura aceptada del primer lote. Agregar --preview-dian abre la vista previa temporal. El diagnóstico no envía trabajos de impresión.
+En Operaciones, despliega **Comprobar lecturas CLOUD** para comprobar los 14 módulos. Cuando existe una vista asociada y falta confirmación de GET (READ_UNCONFIRMED), se omite la lectura. DENIED durante la consulta señala un rechazo al revalidar o al solicitar el recurso. En desarrollo, el ejecutable de depuración acepta --check-cloud y espera hasta dos minutos para que el operador entre al panel administrativo. Muestra únicamente estados en consola y sale. Si hay acceso a DIAN, consulta también la representación de la primera factura aceptada del primer lote. Agregar --preview-dian abre la vista previa temporal. El diagnóstico no envía trabajos de impresión.
 
 ## Consultas nativas de la versión 0.3.2
 

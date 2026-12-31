@@ -1,6 +1,8 @@
+// Hoja de cálculo temporal para revisar existencias o diferencias de caja.
 ﻿import { useState } from "react";
 import { difference, type Module } from "./models";
 
+/** Compara el recuento manual con la fila seleccionada. El cálculo no registra ajustes ni movimientos. */
 export function CountSheet({ id, row }: { id: Module; row: string[] }) {
   const [count, setCount] = useState("");
   const inventory = id === "inventory";

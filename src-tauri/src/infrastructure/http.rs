@@ -1,31 +1,36 @@
+//! Transporte HTTPS. Las peticiones se construyen desde destinos configurados y segmentos controlados.
+use super::env::{API_BASE_URL, API_PROXY_URL};
 use reqwest::{Client, Url, redirect::Policy};
 use serde::de::DeserializeOwned;
 use std::{sync::OnceLock, time::Duration};
 
+/// Origen y prefijo de API validados antes de construir una petición.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ApiBase(Url);
 
 impl ApiBase {
+    /// Selecciona la API del mismo origen que el portal para la sesión web.
     pub fn qa_proxy() -> Result<Self, &'static str> {
-        Self::parse("https://qa-azure.mabsbygabs.com/api")
+        Self::parse(API_PROXY_URL)
     }
+    /// Selecciona la API directa configurada durante la compilación.
     pub fn cloud() -> Result<Self, &'static str> {
-        Self::parse(include_str!("../../config/qa-api.txt").trim())
+        Self::parse(API_BASE_URL)
     }
+    /// Limita la base a los dos valores aprobados por build.rs. Devuelve CONFIG si la URL no coincide.
     fn parse(base: &str) -> Result<Self, &'static str> {
-        if !matches!(
-            base,
-            "https://api-azure.mabsbygabs.com/api" | "https://qa-azure.mabsbygabs.com/api"
-        ) {
+        if !matches!(base, API_BASE_URL | API_PROXY_URL) {
             return Err("CONFIG");
         }
         Url::parse(base).map(Self).map_err(|_| "CONFIG")
     }
 
+    /// Devuelve esquema y autoridad para el diagnóstico, sin ruta de consulta.
     pub fn origin(&self) -> String {
         self.0.origin().ascii_serialization()
     }
 
+    /// Añade segmentos al prefijo de API y rechaza separadores o saltos de directorio.
     pub(crate) fn endpoint(&self, segments: &[&str]) -> Result<Url, &'static str> {
         let mut url = self.0.clone();
         if segments
@@ -41,10 +46,13 @@ impl ApiBase {
         Ok(url)
     }
 
+    /// Obtiene JSON público sin adjuntar credenciales.
     pub async fn read<T: DeserializeOwned>(&self, segments: &[&str]) -> Result<T, &'static str> {
         self.read_request(self.endpoint(segments)?, None).await
     }
 
+    /// Lee JSON del mismo origen con una cookie opcional. Limita el cuerpo a 4 MiB.
+    /// En consultas privadas distingue sesión inválida (401) de acceso denegado (403).
     pub(crate) async fn read_request<T: DeserializeOwned>(
         &self,
         url: Url,
@@ -102,7 +110,7 @@ mod tests {
         let api = ApiBase::cloud().unwrap();
         assert_eq!(
             api.endpoint(&["a", "b"]).unwrap().as_str(),
-            "https://api-azure.mabsbygabs.com/api/a/b"
+            format!("{API_BASE_URL}/a/b")
         );
         for part in ["..", "/other", "https://host"] {
             assert!(api.endpoint(&[part]).is_err())
@@ -110,6 +118,7 @@ mod tests {
     }
 }
 
+/// Reutiliza la conexión HTTP y evita que una redirección traslade la solicitud a otro origen.
 fn client() -> Result<&'static Client, &'static str> {
     static CLIENT: OnceLock<Result<Client, &'static str>> = OnceLock::new();
     CLIENT
@@ -124,6 +133,7 @@ fn client() -> Result<&'static Client, &'static str> {
         .as_ref()
         .map_err(|e| *e)
 }
+/// Distingue límites de frecuencia y fallos transitorios de otros errores HTTP.
 fn classify(status: u16, retry_after: bool) -> Result<(), &'static str> {
     match status {
         200..=299 => Ok(()),
@@ -133,6 +143,7 @@ fn classify(status: u16, retry_after: bool) -> Result<(), &'static str> {
     }
 }
 
+/// Traduce el estado HTTP a un código estable para el cliente.
 fn check_status(response: &reqwest::Response) -> Result<(), &'static str> {
     classify(
         response.status().as_u16(),
@@ -142,6 +153,7 @@ fn check_status(response: &reqwest::Response) -> Result<(), &'static str> {
     )
 }
 
+/// Verifica que la página de inicio responda con HTML antes de navegar a ella.
 pub async fn check_portal(url: &Url) -> Result<(), &'static str> {
     let response = client()?
         .get(url.clone())

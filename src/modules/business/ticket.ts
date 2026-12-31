@@ -1,9 +1,11 @@
+// Impresión de copias de ventas y soporte de documentos temporales.
 export type SaleTicket = {
   invoiceNumber: string; consecutivo: number; createdAt: string;
   items: { sku:string; descripcion:string; cantidad:number; precioUnitario:number; lineTotal:number }[];
   subtotal:number; impuestos:number; total:number; recibido:number; cambio:number;
 };
 const amount = new Intl.NumberFormat("es-CO",{maximumFractionDigits: 6});
+/** Formatea las líneas e importes de la venta recibida sin recalcular los totales del backend. */
 export function receiptLines(sale: SaleTicket) {
   const date = new Date(sale.createdAt);
   if (!Number.isFinite(date.valueOf()) || !sale.items.length) throw "FORMAT";
@@ -20,6 +22,7 @@ export function receiptLines(sale: SaleTicket) {
   ];
 }
 
+/** Prepara una copia con el ancho imprimible del rollo elegido y contenido de texto plano. */
 export function printReceipt(sale: SaleTicket, roll: 58|80) {
   const paper=document.createElement("article");
   paper.className="sale-print";
@@ -32,9 +35,10 @@ export function printReceipt(sale: SaleTicket, roll: 58|80) {
   printPaper(paper);
 }
 
+/** Monta el documento durante el diálogo de impresión y lo retira al finalizar o cancelar. */
 export function printPaper(paper: HTMLElement) {
   document.body.appendChild(paper);
-  // Keep the print surface independent of the React view cleared on blur.
+  // Al abrir el diálogo se pierde el foco y se limpia la vista de React. El documento debe sobrevivir hasta terminar.
   const remove=()=>paper.remove();
   window.addEventListener("afterprint",remove,{once:true});
   try {window.print();}

@@ -1,3 +1,4 @@
+# Verifica nombres y cabeceras de los dos paquetes de la versión configurada y escribe sus sumas SHA-256.
 ﻿param(
     [string] $BundleDirectory = (Join-Path $PSScriptRoot '../src-tauri/target/release/bundle')
 )

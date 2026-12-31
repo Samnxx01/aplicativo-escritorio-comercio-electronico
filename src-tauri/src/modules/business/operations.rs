@@ -1,8 +1,10 @@
+//! Relaciona el menú personal y las vistas del portal con los identificadores de consultas nativas.
 use super::{interfaces::Repository, models::Module, services};
 use crate::modules::navigation::services::FRONTEND;
 use reqwest::Url;
 use serde_json::Value;
 
+/// Formulario navegable del menú. El nombre es descriptivo y el componente determina la asociación.
 #[derive(serde::Serialize, Debug)]
 pub struct Operation {
     name: String,
@@ -11,6 +13,7 @@ pub struct Operation {
     path: String,
 }
 
+/// Convierte una ruta interna estática en URL y rechaza cambios de origen o normalizaciones ambiguas.
 fn target(path: &str) -> Option<Url> {
     if !path.starts_with('/')
         || path.starts_with("//")
@@ -27,6 +30,7 @@ fn target(path: &str) -> Option<Url> {
     (url.path() == path && url.origin().ascii_serialization() == FRONTEND).then_some(url)
 }
 
+/// Recorre los hijos visibles en orden y conserva una entrada por ruta con nombre y componente.
 pub(super) fn flatten(body: &Value) -> Result<Vec<Operation>, &'static str> {
     if body["success"] != true {
         return Err("DENIED");
@@ -76,7 +80,7 @@ pub(super) fn flatten(body: &Value) -> Result<Vec<Operation>, &'static str> {
     Ok(out)
 }
 
-// Shared with the desktop sidebar. Display names are editable and cannot grant access.
+/// Comprueba el componente contra los alias compartidos con React, ignorando extensiones de código admitidas.
 pub(super) fn require_module(items: &[Operation], module: Module) -> Result<(), &'static str> {
     type Map = std::collections::HashMap<String, Vec<String>>;
     static MAP: std::sync::OnceLock<Option<Map>> = std::sync::OnceLock::new();
@@ -110,22 +114,26 @@ pub(super) fn require_module(items: &[Operation], module: Module) -> Result<(), 
     Err("DENIED")
 }
 
+/// Devuelve solo las rutas utilizables para navegación o generación de comprobantes.
 pub async fn menu(repo: &impl Repository) -> Result<Vec<Operation>, &'static str> {
     Ok(access_report(repo).await?.items)
 }
 
+/// Separa formularios disponibles de módulos sin GET confirmado. No expone las rutas descartadas.
 #[derive(serde::Serialize)]
 pub struct AccessReport {
     pub items: Vec<Operation>,
     pub unconfirmed: Vec<Module>,
 }
 
+/// Valida la sesión y calcula las operaciones a partir del menú de esa cuenta.
 pub async fn access_report(repo: &impl Repository) -> Result<AccessReport, &'static str> {
     services::authorize(repo).await?;
     let sidebar = repo.get(&services::spec(Module::Users), None).await?;
     evaluate_routes(repo, &sidebar, None).await
 }
 
+/// Combina identificador y ruta para evitar asociar vistas por coincidencias de nombre.
 fn route_key(row: &Value) -> Option<(String, String)> {
     let id = row["_id"].as_str().or_else(|| row["iud"].as_str())?.trim();
     let path = row["path"].as_str()?.trim();
@@ -135,6 +143,8 @@ fn route_key(row: &Value) -> Option<(String, String)> {
     Some((id.to_owned(), path.to_owned()))
 }
 
+/// Completa componentes ausentes del menú personal usando coincidencias exactas del árbol administrativo.
+/// El árbol no añade entradas y una clave duplicada invalida la respuesta.
 fn supplement(sidebar: &Value, tree: &Value) -> Result<Vec<Operation>, &'static str> {
     if tree["success"] != true {
         return Err("DENIED");
@@ -176,6 +186,7 @@ fn supplement(sidebar: &Value, tree: &Value) -> Result<Vec<Operation>, &'static 
     flatten(&joined)
 }
 
+/// Acepta GET únicamente si el servidor confirma una sola vista registrada y devuelve la misma ruta.
 fn grants_read(body: &Value, path: &str) -> bool {
     let data = &body["data"];
     body["success"] == true
@@ -188,6 +199,7 @@ fn grants_read(body: &Value, path: &str) -> bool {
             .is_some_and(|m| m.iter().any(|v| v == "GET"))
 }
 
+/// Detecta entradas visibles identificables que necesitan consultar el árbol de componentes.
 fn needs_components(sidebar: &Value) -> bool {
     let mut stack: Vec<_> = sidebar["menu"].as_array().into_iter().flatten().collect();
     while let Some(row) = stack.pop() {
@@ -214,8 +226,8 @@ fn partial_sidebar_preserves_existing_components() {
     assert_eq!(items[1].component, "Kardex");
 }
 
-// A native read has its own fixed API endpoint. A registered view's explicit
-// restrictions still apply, even when the resource is publicly readable.
+/// Aplica las restricciones de la vista antes de acceder al recurso. Una negativa explícita bloquea la consulta.
+/// Con menú no vacío y sin vista asociada, la API decide la lectura en línea. La copia local exige una vista autorizada.
 pub async fn check_read(
     repo: &impl Repository,
     sidebar: &Value,
@@ -236,6 +248,8 @@ pub async fn check_read(
     Ok(())
 }
 
+/// Evalúa una ruta por petición para evitar mezclar permisos de vistas distintas.
+/// Con un módulo solicitado, se detiene al encontrar una vista autorizada para ese módulo.
 async fn evaluate_routes(
     repo: &impl Repository,
     sidebar: &Value,
@@ -278,6 +292,7 @@ async fn evaluate_routes(
     Ok(report(allowed, &rejected))
 }
 
+/// Omite del diagnóstico de rechazo los módulos que tienen otra vista autorizada.
 fn report(items: Vec<Operation>, rejected: &[Operation]) -> AccessReport {
     let unconfirmed = all_modules()
         .into_iter()
@@ -286,6 +301,7 @@ fn report(items: Vec<Operation>, rejected: &[Operation]) -> AccessReport {
     AccessReport { items, unconfirmed }
 }
 
+/// Enumera las consultas que participan en la evaluación de permisos.
 fn all_modules() -> [Module; 14] {
     use Module::*;
     [
@@ -293,6 +309,7 @@ fn all_modules() -> [Module; 14] {
         Suppliers, Accounting, Dian, Reports,
     ]
 }
+/// Distingue los formularios asociados a consultas nativas de las demás rutas web.
 fn known(item: &Operation) -> bool {
     all_modules()
         .into_iter()
@@ -319,6 +336,7 @@ fn catalog_can_only_supply_missing_component_of_authorized_route() {
     assert_eq!(items[0].path, "/ventas");
 }
 
+/// Exige que la ruta solicitada siga en el menú vigente antes de construir el destino.
 pub fn resolve(items: &[Operation], path: &str) -> Result<Url, &'static str> {
     items
         .iter()
@@ -340,7 +358,7 @@ fn only_current_menu_routes_can_open() {
     assert_eq!(items[0].group, "Ventas");
     assert_eq!(
         resolve(&items, "/admin/pos").unwrap().host_str(),
-        Some("qa-azure.mabsbygabs.com")
+        Url::parse(FRONTEND).unwrap().host_str()
     );
     assert!(resolve(&items, "/admin/otra").is_err());
     assert!(resolve(&[], "/admin/pos").is_err());

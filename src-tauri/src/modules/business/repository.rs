@@ -1,3 +1,4 @@
+//! Transporte de las consultas y persistencia SQLite exclusiva del catálogo público.
 use super::{
     interfaces::Repository,
     models::{Spec, Table},
@@ -8,6 +9,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
 use std::path::PathBuf;
 
+/// Agrupa la base de API, la sesión y el acceso al portal durante una operación.
 pub struct DesktopRepository {
     pub api: ApiBase,
     pub portal: Option<super::portal::Portal>,
@@ -15,6 +17,7 @@ pub struct DesktopRepository {
     pub database: PathBuf,
 }
 impl DesktopRepository {
+    /// Abre el archivo local y prepara la tabla del catálogo público.
     fn db(&self) -> Result<Connection, &'static str> {
         std::fs::create_dir_all(self.database.parent().ok_or("STORAGE")?).map_err(|_| "STORAGE")?;
         let db = Connection::open(&self.database).map_err(|_| "STORAGE")?;
@@ -30,33 +33,30 @@ impl DesktopRepository {
         }
         Ok(db)
     }
+    /// Separa las copias según su origen para que un cambio de ambiente no mezcle catálogos.
     fn cache_key(&self) -> Result<String, &'static str> {
         Ok(format!(
             "anonymous:{}",
             self.api.endpoint(&["productos", "catalogo"])?
         ))
     }
+    /// Selecciona la cookie que corresponde enviar según la ruta.
     fn request_session(&self, route: &str) -> Option<HeaderValue> {
-        // Public cache and exports must not contain personalized prices.
+        // La copia pública y las exportaciones deben excluir precios personalizados.
         if route == "productos/catalogo" {
             None
         } else {
             self.session.clone()
         }
     }
+    /// Construye el destino utilizado para validar las cookies de acceso.
     pub fn session_url(&self) -> Result<Url, &'static str> {
-        let url = self.api.endpoint(&["registro", "sesion", "actual"])?;
-        if !matches!(
-            url.as_str(),
-            "https://api-azure.mabsbygabs.com/api/registro/sesion/actual"
-                | "https://qa-azure.mabsbygabs.com/api/registro/sesion/actual"
-        ) {
-            return Err("ORIGIN");
-        }
-        Ok(url)
+        // ApiBase ya restringe el destino a la API o al proxy configurados.
+        self.api.endpoint(&["registro", "sesion", "actual"])
     }
 }
 impl Repository for DesktopRepository {
+    /// Añade paginación si procede. DIAN utiliza limite y los demás endpoints usan limit.
     async fn get(&self, spec: &Spec, page: Option<u16>) -> Result<Value, &'static str> {
         let mut url = self
             .api
@@ -83,6 +83,7 @@ impl Repository for DesktopRepository {
             .read_request(url, self.request_session(spec.route))
             .await
     }
+    /// Codifica la ruta como un parámetro de consulta y conserva el transporte de sesión actual.
     async fn actions(&self, path: &str) -> Result<Value, &'static str> {
         self.session_url()?;
         let mut url = self.api.endpoint(&["seguridad", "rutas", "mis-acciones"])?;
@@ -93,6 +94,7 @@ impl Repository for DesktopRepository {
         let auth = self.session.as_ref().ok_or("SESSION")?;
         self.api.read_request(url, Some(auth.clone())).await
     }
+    /// Guarda la tabla serializada bajo la clave pública del origen.
     fn store(&self, table: &Table) -> Result<(), &'static str> {
         let mut db = self.db()?;
         let tx = db.transaction().map_err(|_| "STORAGE")?;
@@ -100,6 +102,7 @@ impl Repository for DesktopRepository {
         tx.execute("INSERT INTO public_catalog(source,payload) VALUES (?1,?2) ON CONFLICT(source) DO UPDATE SET payload=excluded.payload",params![self.cache_key()?,json]).map_err(|_|"STORAGE")?;
         tx.commit().map_err(|_| "STORAGE")
     }
+    /// Deserializa la copia y la marca como local para advertir sobre su antigüedad.
     fn cached(&self) -> Result<Table, &'static str> {
         let raw: String = self
             .db()?

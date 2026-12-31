@@ -1,7 +1,9 @@
+//! Proyección de ventas registradas para imprimir copias de tickets POS.
 use super::{interfaces::Repository, models::Module, operations, services};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+/// Datos imprimibles de un artículo de la venta.
 #[derive(Deserialize, Serialize, Debug)]
 pub struct Line {
     sku: String,
@@ -12,6 +14,7 @@ pub struct Line {
     #[serde(rename = "lineTotal")]
     total: f64,
 }
+/// Importes y líneas de una venta identificada sin exponer el documento completo.
 #[derive(Deserialize, Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Ticket {
@@ -26,6 +29,7 @@ pub struct Ticket {
     cambio: f64,
 }
 
+/// Exige una única venta completada que coincida con la selección del usuario.
 fn select(body: &Value, invoice: &str, date: &str, number: &str) -> Result<Ticket, &'static str> {
     if body["ok"] != true {
         return Err("FORMAT");
@@ -72,6 +76,7 @@ fn select(body: &Value, invoice: &str, date: &str, number: &str) -> Result<Ticke
     }
     Ok(ticket)
 }
+/// Revalida la vista de ventas y vuelve a consultar la página antes de preparar la copia.
 pub async fn read(
     repo: &impl Repository,
     page: u16,
@@ -84,7 +89,7 @@ pub async fn read(
     }
     let menu = operations::menu(repo).await?;
     operations::require_module(&menu, Module::Sales)?;
-    // List enforces the backend's cash movement rules. Never fetch an arbitrary ID.
+    // El listado aplica las reglas de caja del servidor y evita aceptar identificadores arbitrarios.
     let body = repo.get(&services::spec(Module::Sales), Some(page)).await?;
     select(&body, invoice, date, number)
 }

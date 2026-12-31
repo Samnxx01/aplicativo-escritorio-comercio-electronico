@@ -1,3 +1,4 @@
+// Exportación del catálogo público. Los formatos utilizan la selección de filas de la vista.
 export type CatalogReport = {
   columns: string[];
   rows: string[][];
@@ -5,11 +6,13 @@ export type CatalogReport = {
   cached: boolean;
 };
 
+/** Describe el origen y la fecha del catálogo que se va a exportar. */
 function subtitle(report: CatalogReport) {
   return (report.cached ? "Copia local" : "Catálogo CLOUD") + "  |  " +
     new Date(report.timestamp * 1000).toLocaleString("es-CO") + "  |  " + report.rows.length + " productos";
 }
 
+/** Genera el libro de cálculo en memoria. La descarga se autoriza por separado en la vista. */
 export async function excel(report: CatalogReport) {
   const { default: ExcelJS } = await import("exceljs");
   const book = new ExcelJS.Workbook();
@@ -29,7 +32,7 @@ export async function excel(report: CatalogReport) {
     });
   }
   for (const cells of report.rows) {
-    // Only prices are numbers. String cells preserve leading zeros and never become formulas.
+    // Solo los precios son numéricos. El texto conserva ceros iniciales y evita interpretar códigos como fórmulas.
     const row = sheet.addRow(cells.map((v,i) => i === 3 && /^-?\d{1,12}(\.\d{1,2})?$/.test(v) ? Number(v) : String(v)));
     row.getCell(4).numFmt = "#,##0.00";
     row.alignment = {vertical:"middle", wrapText:true};
@@ -38,12 +41,14 @@ export async function excel(report: CatalogReport) {
   return new Uint8Array(await book.xlsx.writeBuffer());
 }
 
+/** Construye el documento paginado del catálogo y devuelve los bytes para su descarga. */
 export async function pdf(report: CatalogReport) {
   const {jsPDF} = await import("jspdf");
   const doc = new jsPDF({orientation:"landscape",unit:"pt",format:"a4",compress:true});
   const widths = [306,125,140,111,88];
   const caption = subtitle(report);
   let y = 0;
+  /** Repite los títulos al comenzar una página del informe. */
   function header() {
     doc.setFont("helvetica","bold").setFontSize(19).setTextColor("#102d40");
     doc.text("MABS   /   Productos",36,40);

@@ -1,5 +1,7 @@
+// Política compartida para fallos transitorios del portal y las consultas.
 ﻿const transient = new Set(["NETWORK", "PORTAL_NETWORK", "UNAVAILABLE", "PORTAL_UNAVAILABLE"]);
 
+/** Devuelve la espera en milisegundos o null cuando ya no corresponde reintentar. Los errores de permisos quedan fuera. */
 export function retryDelay(code: string, retries: number): number | null {
   if (!transient.has(code) || retries >= 2) return null;
   return retries === 0 ? 2000 : 5000;
@@ -19,11 +21,18 @@ const messages: Record<string, string> = {
   PORTAL_FORMAT: "La respuesta del portal de QA no es una página HTML.",
 };
 
+/** Convierte el código en un mensaje público sin incluir respuestas internas del servidor. */
 export function explain(code: string): string {
   return Object.prototype.hasOwnProperty.call(messages, code) ? messages[code] : "No se pudo abrir MABS en la ventana de escritorio.";
 }
 
-/** Only for idempotent reads. Recheck the view after waiting, before contacting QA. */
+/**
+ * Repite únicamente lecturas idempotentes. Hay un intento inicial y hasta dos reintentos.
+ * @param read Operación que se puede volver a ejecutar sin duplicar escrituras.
+ * @param active Comprueba que la solicitud todavía pertenece a la vista activa.
+ * @param waiting Espera indicada en milisegundos antes de comprobar la vigencia otra vez.
+ * @throws CANCELLED si la vista deja de estar activa antes de un intento.
+ */
 export async function recoverRead<T>(
   read: () => Promise<T>,
   active: () => boolean,

@@ -1,3 +1,4 @@
+// Arranque local previo a la navegación al sitio remoto.
 ﻿import { useEffect, useState } from "react";
 import { request } from "../infrastructure/tauri/ipc";
 import { ConnectionPanel } from "../modules/governance/ConnectionPanel";
@@ -5,6 +6,7 @@ import { explain, retryDelay } from "./startup";
 
 type Startup = { phase: "opening" } | { phase: "waiting" | "failed"; code: string; retries: number };
 
+/** Solicita a Rust la apertura del inicio y permite diagnosticar los fallos de conexión. */
 export function PublicNavigation() {
   const [state, setState] = useState<Startup>({ phase: "opening" });
   const [attempt, setAttempt] = useState(0);
@@ -12,6 +14,7 @@ export function PublicNavigation() {
   useEffect(() => {
     let active = true;
     let timer: number;
+    /** Programa otro intento solo si el error es transitorio y la vista continúa montada. */
     async function open(retries: number) {
       if (!active) return;
       setState({ phase: "opening" });
@@ -32,6 +35,7 @@ export function PublicNavigation() {
     timer = window.setTimeout(() => open(0), 0);
     return () => { active = false; clearTimeout(timer); };
   }, [attempt]);
+  /** Descarta el diagnóstico anterior e inicia un nuevo ciclo a petición del usuario. */
   function restart() {
     setDiagnostics(false);
     setState({ phase: "opening" });

@@ -1,3 +1,4 @@
+// Estado y eventos de la ventana privada. Las operaciones web y las consultas nativas se autorizan por separado.
 ﻿import { recoverRead } from "../../routes/startup";
 import { excel, pdf } from "./catalogExport";
 import { CountSheet } from "./CountSheet";
@@ -29,17 +30,20 @@ const errors: Record<string, string> = {
   LOCKED: "Vuelve a validar tu sesión para continuar.",
 };
 const money = new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 2 });
+/** Aplica el formato de presentación por módulo sin cambiar los valores usados al validar documentos. */
 function formatCell(id: Module, row: string[], index: number) {
   const value = row[index];
   if (id === "products" && index === 3 && row[4] === "COP" && value && Number.isFinite(+value)) return money.format(+value);
   return value;
 }
 const size = 15;
+/** Coordina menú, lotes y documentos. El contador de solicitudes evita que una respuesta antigua restaure una vista bloqueada. */
 export function Business() {
   const [current, choose] = useState<Module>("products");
   const [data, setData] = useState<Table>();
   const [error, setError] = useState("");
   const [events, setEvents] = useState<string[]>([]);
+  /** Mantiene en memoria hasta diez códigos de diagnóstico con hora UTC, sin guardar el contenido de la consulta. */
   function record(value: unknown) {
     const entry = new Date().toISOString() + " · " + diagnosticCode(value);
     setEvents(previous => [entry, ...previous].slice(0, 10));
@@ -73,6 +77,7 @@ export function Business() {
   const visible = authorized ? modules : [];
   const links = home ? items : related(current, items);
   const filtered = search(links.map(o => [o.group, o.name, o.path]), home ? query : "", -1, false);
+  /** Entrega la ruta seleccionada a Rust para verificar de nuevo el menú antes de navegar. */
   async function launch(path: string) {
     const seq = ++sequence.current;
     setLoading(true); setError("");
@@ -88,6 +93,7 @@ export function Business() {
   const matches = useMemo(() => search(data?.rows ?? [], query, sort.column, sort.desc), [data, query, sort]);
   const pages = Math.max(1, Math.ceil(matches.length / size));
 
+  /** Permite reintentos de lectura mientras coincidan el número de solicitud y el estado de conexión. */
   function readWithRecovery<T>(seq: number, read: () => Promise<T>) {
     return recoverRead(read, () => seq === sequence.current && navigator.onLine,
       async delay => {
@@ -96,11 +102,13 @@ export function Business() {
         if (seq === sequence.current) setRetry(0);
       });
   }
+  /** Descarta datos visibles, selección y filtros antes de cambiar de contexto. */
   function clear() {
     setChecks([]); setRetry(0); setScan(""); setExportStatus(""); setExporting(false);
     setDetail(undefined); setData(undefined); setQuery(""); setPage(0);
     setSort({ column: -1, desc: false });
   }
+  /** Solicita el primer lote por módulo de forma secuencial. Omite vistas sin GET confirmado y conserva solo estados en el resumen. */
   async function verifyModules() {
     const seq=++sequence.current;
     clear(); setLoading(true); setError("");
@@ -131,6 +139,10 @@ export function Business() {
       if(seq===sequence.current){clear(); setItems([]); allow(false); setError(String(reason));}
     } finally {if(seq===sequence.current) setLoading(false);}
   }
+  /**
+   * Revalida el documento de ventas o DIAN, o el lote de Kardex, antes de abrir la impresión.
+   * @param row Fila seleccionada. Kardex usa todas las coincidencias del lote y admite una fila vacía.
+   */
   async function printRecord(row:string[]=[]) {
     if(loading || !data || !["sales","dian","kardex"].includes(current)) return;
     const seq=++sequence.current;
@@ -151,6 +163,7 @@ export function Business() {
       setError(String(reason));
     } finally {if(seq===sequence.current) setLoading(false);}
   }
+  /** Genera el archivo del catálogo filtrado y vuelve a comprobar el acceso antes de iniciar la descarga. */
   async function download(format: "pdf" | "xlsx") {
     if (!isPublic || !data || !matches.length || exporting) return;
     const seq = sequence.current;
@@ -178,6 +191,12 @@ export function Business() {
       } else { record("EXPORT"); setExportStatus("No se pudo exportar. Comprueba la conexión e inténtalo de nuevo."); }
     } finally { if (seq === sequence.current) setExporting(false); }
   }
+  /**
+   * Solicita un lote y descarta respuestas de consultas anteriores.
+   * @param id Identificador de consulta registrado en Rust.
+   * @param offline Solicita la copia de Productos. La sesión sigue requiriendo conexión.
+   * @param nextBatch Número de página del backend, contado desde uno.
+   */
   async function load(id: Module, offline = false, nextBatch = 1) {
     const seq = ++sequence.current;
     clear(); setHome(false); setBatch(nextBatch); choose(id); setLoading(true); setError("");
@@ -198,6 +217,7 @@ export function Business() {
     return () => { clearTimeout(timer); sequence.current++; };
   }, []);
   useEffect(() => {
+    // Invalidar la secuencia también descarta respuestas que lleguen después de perder el foco.
     const lock = () => {
       disconnected.current = !navigator.onLine;
       sequence.current++; clear(); setItems([]); allow(false); setLoading(false); setError(navigator.onLine ? "LOCKED" : "OFFLINE");
@@ -218,6 +238,7 @@ export function Business() {
     };
   }, [authorized, current, data]);
 
+  /** Limpia los resultados anteriores y solicita el menú actual antes de habilitar la navegación privada. */
   async function validate() {
     clear(); setItems([]); allow(false);
     disconnected.current = !navigator.onLine;

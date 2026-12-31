@@ -1,6 +1,8 @@
+// Muestra de impresión local independiente de las ventas.
 import { useState } from "react";
 import "./thermal.css";
 
+/** Adapta la regla al rollo de 58 u 80 mm. El controlador de Windows decide el corte del papel. */
 export function ThermalTest() {
   const [wide, setWide] = useState(false);
   const roll = wide ? 80 : 58;

@@ -1,3 +1,4 @@
+// Pruebas de consultas, documentos y aislamiento de sesiÃ³n. El portal simulado evita usar credenciales reales.
 ï»¿import test from "node:test";
 import assert from "node:assert/strict";
 import { search, modules, validateTable } from "../src/modules/business/models.ts";
@@ -104,7 +105,10 @@ test("El portal restringe la lectura al origen de QA y descarta cambios de sesiÃ
   const source=readFileSync(new URL("../src-tauri/src/modules/business/portal.js",import.meta.url),"utf8");
   const window={addEventListener(){}, removeEventListener(){}};
   let current="fixture", calls=0;
-  const location={origin:"https://qa-azure.mabsbygabs.com"};
+  const {parseEnv}=await import("node:util");
+  const {FRONTEND_URL:frontend}=parseEnv(readFileSync(new URL("../.env",import.meta.url),"utf8"));
+  assert.ok(frontend);
+  const location={origin:frontend};
   const run=runInNewContext("("+source+")",{window,location,URL,setTimeout,clearTimeout,AbortSignal,TextDecoder,
     localStorage:{getItem:k=>k==="token"?current:null},
     fetch:async(url,options)=>{
@@ -115,13 +119,15 @@ test("El portal restringe la lectura al origen de QA y descarta cambios de sesiÃ
       return Response.json({ok:true});
     }});
   try{
-    run("probe","https://other.invalid/api/test");
+    assert.equal(run("probe","/api/test","https://other.invalid"),false);
+    assert.equal(window.probe,undefined);
+    run("probe","https://other.invalid/api/test",frontend);
     assert.equal(window.probe.take().error,"SESSION");
     assert.equal(calls,0);
-    run("probe","/api/registro/sesion/actual");
+    run("probe","/api/registro/sesion/actual",frontend);
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(window.probe.take().body.ok,true);
-    run("probe","/api/registro/sesion/actual");
+    run("probe","/api/registro/sesion/actual",frontend);
     current="changed";
     await new Promise(resolve=>setImmediate(resolve));
     assert.equal(window.probe.take().error,"SESSION");

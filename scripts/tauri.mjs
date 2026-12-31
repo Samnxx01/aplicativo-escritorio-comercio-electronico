@@ -1,3 +1,4 @@
+// Inicia la CLI de Tauri con el entorno de Rust disponible en la terminal actual.
 ﻿import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
